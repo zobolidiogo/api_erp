@@ -1,0 +1,226 @@
+{% extends "layout.html" %}
+
+{% block title %}Clientes — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Clientes</h1>
+      <p class="page-subtitle">Lista de clientes cadastrados. Clique na lupa para ver pedidos e editar contato.</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn" id="btnRecarregar">↻ Atualizar</button>
+      <button class="btn btn-primary" id="btnToggleNovo">+ Novo Cliente</button>
+    </div>
+  </div>
+
+  <!-- Form Novo Cliente -->
+  <div class="card" id="cardNovoCliente" style="display:none; margin-bottom:18px; border-color:var(--red-border);">
+    <div class="card-header">
+      <h2 class="card-title">Cadastrar Novo Cliente</h2>
+      <button class="btn btn-sm" id="btnFecharNovo">Fechar</button>
+    </div>
+    <div class="card-body">
+      <form id="formNovoCliente" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:flex-end;">
+        <div>
+          <label class="label" for="cliNome">Nome completo / Razão social</label>
+          <input class="input" id="cliNome" type="text" placeholder="Ex: João Silva" required />
+        </div>
+        <div>
+          <label class="label" for="cliEmail">E-mail</label>
+          <input class="input mono" id="cliEmail" type="email" placeholder="joao@email.com" required />
+        </div>
+        <div>
+          <label class="label" for="cliDoc">CPF ou CNPJ</label>
+          <input class="input mono" id="cliDoc" type="text" maxlength="18" placeholder="000.000.000-00" required />
+        </div>
+        <div>
+          <label class="label" for="cliTel">Telefone (DDI 55)</label>
+          <input class="input mono" id="cliTel" type="text" maxlength="19" placeholder="+55 (47) 99999-9999" value="+55 " required />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary" id="btnCriarCliente" style="width:100%;">Salvar Cliente</button>
+        </div>
+      </form>
+      <div id="msgNovoCliente" style="font-size:12.5px; margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Busca -->
+  <div class="card" style="margin-bottom: 18px;">
+    <div class="card-body">
+      <label class="label" for="filtroBusca">Buscar por ID, nome, e-mail, CPF/CNPJ ou telefone</label>
+      <input class="input" id="filtroBusca" type="text" placeholder="Ex: 1, Reniel, usuario@email.com, 123.456.789-00" />
+    </div>
+  </div>
+
+  <!-- Tabela de Clientes -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Base de Clientes</h2>
+      <span class="badge badge-gray" id="contadorClientes">0 clientes</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nome</th>
+            <th>E-mail</th>
+            <th>CPF/CNPJ</th>
+            <th>Telefone</th>
+            <th style="text-align:right;">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyClientes">
+          <tr><td colspan="6" class="empty-row">Carregando clientes da API...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let todosClientes = [];
+
+  function somenteDigitos(valor) {
+    return String(valor || "").replace(/\D/g, "");
+  }
+
+  function formatarDoc(valor) {
+    const d = somenteDigitos(valor).slice(0, 14);
+    if (d.length <= 11) {
+      return d
+        .replace(/(\d{3})(\d)/, "$1.$2")
+        .replace(/(\d{3})(\d)/, "$1.$2")
+        .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+    }
+    return d
+      .replace(/^(\d{2})(\d)/, "$1.$2")
+      .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+      .replace(/\.(\d{3})(\d)/, ".$1/$2")
+      .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+  }
+
+  function formatarTelefone(valor) {
+    let d = somenteDigitos(valor);
+    if (!d) return "";
+    // Limita a 13 dígitos (55 + DDD + 9 dígitos)
+    d = d.slice(0, 13);
+    if (d.length <= 2) return `+${d}`;
+    const ddi = d.slice(0, 2);
+    const resto = d.slice(2);
+    if (resto.length <= 2) return `+${ddi} (${resto}`;
+    const ddd = resto.slice(0, 2);
+    const num = resto.slice(2);
+    if (num.length <= 4) return `+${ddi} (${ddd}) ${num}`;
+    if (num.length <= 8) return `+${ddi} (${ddd}) ${num.slice(0, 4)}-${num.slice(4)}`;
+    return `+${ddi} (${ddd}) ${num.slice(0, 5)}-${num.slice(5, 9)}`;
+  }
+
+  function renderClientes() {
+    const busca = (document.getElementById("filtroBusca").value || "").trim().toLowerCase();
+    const buscaDigitos = somenteDigitos(busca);
+
+    const filtrados = todosClientes.filter(c => {
+      if (!busca) return true;
+      return String(c.id_cliente).includes(busca)
+        || (c.nome || "").toLowerCase().includes(busca)
+        || (c.email || "").toLowerCase().includes(busca)
+        || (c.cpf_cnpj || "").toLowerCase().includes(busca)
+        || (c.telefone || "").toLowerCase().includes(busca)
+        || (buscaDigitos && (somenteDigitos(c.cpf_cnpj).includes(buscaDigitos) || somenteDigitos(c.telefone).includes(buscaDigitos)));
+    });
+
+    document.getElementById("contadorClientes").textContent =
+      `${filtrados.length} ${filtrados.length === 1 ? "cliente" : "clientes"}`;
+
+    const tbody = document.getElementById("tbodyClientes");
+    if (!filtrados.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Nenhum cliente encontrado.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtrados.map(c => `
+      <tr>
+        <td class="mono"><strong>#${c.id_cliente}</strong></td>
+        <td style="font-weight:600;">${c.nome}</td>
+        <td class="mono">${c.email || "—"}</td>
+        <td class="mono">${c.cpf_cnpj ? formatarDoc(c.cpf_cnpj) : "—"}</td>
+        <td class="mono">${c.telefone ? formatarTelefone(c.telefone) : "—"}</td>
+        <td style="text-align:right;">
+          <a href="/dashboard/clientes/${c.id_cliente}" class="btn btn-sm" title="Ver detalhes do cliente #${c.id_cliente}">
+            🔍 Ver / Editar
+          </a>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function carregarClientes() {
+    const tbody = document.getElementById("tbodyClientes");
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Carregando clientes da API...</td></tr>`;
+    try {
+      todosClientes = await apiFetch("/api/clientes");
+      renderClientes();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-row" style="color:var(--red);">Erro ao carregar: ${err.message}</td></tr>`;
+    }
+  }
+
+  // Máscaras em tempo real nos inputs
+  document.getElementById("cliEmail").addEventListener("input", (e) => {
+    e.target.value = e.target.value.toLowerCase();
+  });
+  document.getElementById("cliDoc").addEventListener("input", (e) => {
+    e.target.value = formatarDoc(e.target.value);
+  });
+  document.getElementById("cliTel").addEventListener("input", (e) => {
+    e.target.value = formatarTelefone(e.target.value);
+  });
+
+  const cardNovo = document.getElementById("cardNovoCliente");
+  document.getElementById("btnToggleNovo").addEventListener("click", () => {
+    cardNovo.style.display = cardNovo.style.display === "none" ? "block" : "none";
+  });
+  document.getElementById("btnFecharNovo").addEventListener("click", () => {
+    cardNovo.style.display = "none";
+  });
+
+  document.getElementById("formNovoCliente").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnCriarCliente");
+    const msg = document.getElementById("msgNovoCliente");
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      const res = await apiFetch("/api/clientes", {
+        method: "POST",
+        body: JSON.stringify({
+          nome: document.getElementById("cliNome").value.trim(),
+          email: document.getElementById("cliEmail").value.trim().toLowerCase(),
+          cpf_cnpj: document.getElementById("cliDoc").value.trim(),
+          telefone: document.getElementById("cliTel").value.trim(),
+        }),
+      });
+      document.getElementById("formNovoCliente").reset();
+      document.getElementById("cliTel").value = "+55 ";
+      msg.style.color = "var(--green)";
+      msg.textContent = `Cliente #${res.id_cliente} (${res.nome}) cadastrado com sucesso!`;
+      await carregarClientes();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("filtroBusca").addEventListener("input", renderClientes);
+  document.getElementById("btnRecarregar").addEventListener("click", carregarClientes);
+
+  carregarClientes();
+</script>
+{% endblock %}
