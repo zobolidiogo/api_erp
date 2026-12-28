@@ -1,0 +1,340 @@
+{% extends "layout.html" %}
+
+{% block title %}Produto {{ sku }} — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <a href="/dashboard/produtos" class="link-red" style="display:inline-block; margin-bottom:6px;">← Voltar para produtos</a>
+      <h1 class="page-title" id="tituloProduto">{{ sku }}</h1>
+      <p class="page-subtitle" id="subtituloProduto">Carregando dados do produto...</p>
+    </div>
+    <button class="btn btn-danger-outline" id="btnExcluirProduto" style="display:none;">Excluir produto</button>
+  </div>
+
+  <div id="erroContainer" class="card" style="display:none; margin-bottom:18px; border-color:var(--red-border); background:var(--red-soft);">
+    <div class="card-body" style="color:var(--red); font-weight:600;" id="erroMsg"></div>
+  </div>
+
+  <div id="conteudoProduto" style="display:none;">
+    <!-- Editar dados base -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Dados Base do Produto</h2>
+      </div>
+      <div class="card-body">
+        <form id="formProduto" style="display:grid; grid-template-columns: 2fr 1fr 1fr auto; gap:12px; align-items:flex-end;">
+          <div>
+            <label class="label" for="prodNome">Nome do produto</label>
+            <input class="input" id="prodNome" type="text" required />
+          </div>
+          <div>
+            <label class="label" for="prodSku">SKU pai</label>
+            <input class="input mono" id="prodSku" type="text" required />
+          </div>
+          <div>
+            <label class="label" for="prodPreco">Preço (R$)</label>
+            <input class="input mono" id="prodPreco" type="number" step="0.01" min="0" required />
+          </div>
+          <button type="submit" class="btn btn-primary" id="btnSalvarProduto">Salvar</button>
+        </form>
+        <div id="msgProduto" style="font-size:12.5px; margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <!-- Adicionar nova variação -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Nova Variação</h2>
+        <span style="font-size:12px; color:var(--text-muted);" id="labelAttrsAtuais"></span>
+      </div>
+      <div class="card-body">
+        <form id="formNovaVar" style="display:grid; gap:12px;">
+          <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+            <div style="flex:1; min-width:190px;">
+              <label class="label" for="novaVarSku">SKU da variação</label>
+              <input class="input mono" id="novaVarSku" type="text" placeholder="Ex: CAM-002-AZM" required />
+            </div>
+
+            <!-- Campos dinâmicos de atributos (cor / tamanho) -->
+            <div id="novaVarAttrsContainer" style="display:flex; gap:12px; flex-wrap:wrap; flex:2; min-width:240px;"></div>
+
+            <button type="submit" class="btn btn-primary" id="btnAddVar">+ Adicionar variação</button>
+          </div>
+          <div id="msgNovaVar" style="font-size:12.5px;"></div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Variações & Atualização de Estoque -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Variações &amp; Estoque</h2>
+        <button class="btn btn-primary btn-sm" id="btnSalvarEstoque">Salvar alterações de estoque</button>
+      </div>
+      <div class="card-body" style="border-bottom:1px solid var(--border); padding:12px 18px;">
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+          <label class="label" for="motivoEstoque" style="margin:0;">Motivo do ajuste (vai pro log de auditoria):</label>
+          <input class="input" id="motivoEstoque" type="text" placeholder="Ex: Reposição de estoque" style="max-width:320px;" />
+          <span id="msgEstoque" style="font-size:12.5px;"></span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU Variação</th>
+              <th>Atributos</th>
+              <th>Atual</th>
+              <th>Novo Estoque</th>
+              <th style="text-align:right;">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyVariacoes"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let skuAtual = "{{ sku }}";
+  let produtoAtual = null;
+
+  function fmtAtributos(attrs) {
+    if (!attrs || !Object.keys(attrs).length) {
+      return `<span style="color:var(--text-muted);">Sem atributo</span>`;
+    }
+    return Object.entries(attrs)
+      .map(([k, v]) => `<span class="badge badge-gray" style="margin-right:4px;">${k}: ${v}</span>`)
+      .join("");
+  }
+
+  function renderFormNovaVar(p) {
+    const attrs = (p.tem_variacoes && p.tem_variacoes.length) ? p.tem_variacoes : ["tamanho"];
+    const labelEl = document.getElementById("labelAttrsAtuais");
+    labelEl.textContent = `Atributos obrigatórios: ${attrs.join(", ")}`;
+
+    const container = document.getElementById("novaVarAttrsContainer");
+    container.innerHTML = attrs.map(attr => `
+      <div style="flex:1; min-width:130px;">
+        <label class="label" for="novaAttr_${attr}">${attr.charAt(0).toUpperCase() + attr.slice(1)}</label>
+        <input
+          class="input nova-attr-input"
+          id="novaAttr_${attr}"
+          data-attr="${attr}"
+          type="text"
+          placeholder="${attr === "cor" ? "Ex: Azul" : "Ex: M"}"
+          required
+        />
+      </div>
+    `).join("");
+  }
+
+  async function carregarProduto() {
+    try {
+      const p = await apiFetch(`/api/catalogo/${encodeURIComponent(skuAtual)}`);
+      produtoAtual = p;
+
+      document.getElementById("erroContainer").style.display = "none";
+      document.getElementById("conteudoProduto").style.display = "block";
+      document.getElementById("btnExcluirProduto").style.display = "inline-flex";
+
+      document.getElementById("tituloProduto").textContent = p.nome_produto;
+      document.getElementById("subtituloProduto").textContent = `SKU pai: ${p.sku} · ID #${p.id_produto}`;
+
+      document.getElementById("prodNome").value = p.nome_produto || "";
+      document.getElementById("prodSku").value = p.sku || "";
+      document.getElementById("prodPreco").value = p.preco ?? 0;
+
+      renderFormNovaVar(p);
+
+      const tb = document.getElementById("tbodyVariacoes");
+      const vars = p.variacoes || [];
+      if (!vars.length) {
+        tb.innerHTML = `<tr><td colspan="5" class="empty-row">Nenhuma variação cadastrada.</td></tr>`;
+        return;
+      }
+
+      tb.innerHTML = vars.map(v => `
+        <tr>
+          <td class="mono"><strong>${v.sku_variacao}</strong></td>
+          <td>${fmtAtributos(v.atributos)}</td>
+          <td class="mono">${v.estoque}</td>
+          <td style="width:140px;">
+            <input
+              class="input mono est-input"
+              type="number"
+              min="0"
+              data-sku="${v.sku_variacao}"
+              data-orig="${v.estoque}"
+              value="${v.estoque}"
+              style="width:110px; padding:5px 8px;"
+            />
+          </td>
+          <td style="text-align:right; display:flex; gap:6px; justify-content:flex-end;">
+            <a href="/dashboard/movimentacoes?sku_variacao=${encodeURIComponent(v.sku_variacao)}" class="btn btn-sm" title="Ver histórico de movimentações">
+              Histórico
+            </a>
+            <button class="btn btn-danger-outline btn-sm btn-del-var" data-sku="${v.sku_variacao}">
+              Excluir
+            </button>
+          </td>
+        </tr>
+      `).join("");
+
+      document.querySelectorAll(".btn-del-var").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const skuVar = btn.dataset.sku;
+          if (!confirm(`Excluir a variação "${skuVar}"? Pedidos antigos continuam salvos via snapshot.`)) return;
+          try {
+            await apiFetch(`/api/variacoes/${encodeURIComponent(skuVar)}`, { method: "DELETE" });
+            await carregarProduto();
+          } catch (err) {
+            alert(`Erro ao excluir variação: ${err.message}`);
+          }
+        });
+      });
+    } catch (err) {
+      document.getElementById("conteudoProduto").style.display = "none";
+      document.getElementById("btnExcluirProduto").style.display = "none";
+      document.getElementById("erroContainer").style.display = "block";
+      document.getElementById("erroMsg").textContent = `Erro ao carregar produto: ${err.message}`;
+    }
+  }
+
+  // Salvar dados base
+  document.getElementById("formProduto").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSalvarProduto");
+    const msg = document.getElementById("msgProduto");
+    const nome_produto = document.getElementById("prodNome").value.trim();
+    const sku = document.getElementById("prodSku").value.trim().toUpperCase();
+    const preco = Number(document.getElementById("prodPreco").value);
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      await apiFetch(`/api/produtos/${encodeURIComponent(skuAtual)}`, {
+        method: "PUT",
+        body: JSON.stringify({ nome_produto, sku, preco }),
+      });
+      skuAtual = sku;
+      window.history.replaceState({}, "", `/dashboard/produtos/${encodeURIComponent(sku)}`);
+      msg.style.color = "var(--green)";
+      msg.textContent = "Dados do produto atualizados com sucesso!";
+      await carregarProduto();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Adicionar nova variação via PUT /api/produtos/<sku>
+  document.getElementById("formNovaVar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!produtoAtual) return;
+
+    const btn = document.getElementById("btnAddVar");
+    const msg = document.getElementById("msgNovaVar");
+    const skuNova = document.getElementById("novaVarSku").value.trim().toUpperCase();
+
+    const temVariacoes = (produtoAtual.tem_variacoes && produtoAtual.tem_variacoes.length)
+      ? [...produtoAtual.tem_variacoes]
+      : ["tamanho"];
+
+    const novosAtributos = {};
+    document.querySelectorAll(".nova-attr-input").forEach(inp => {
+      novosAtributos[inp.dataset.attr] = inp.value.trim();
+    });
+
+    // Mantém todas as variações existentes e adiciona a nova
+    const variacoesPayload = (produtoAtual.variacoes || []).map(v => ({
+      sku_variacao: v.sku_variacao,
+      atributos: v.atributos,
+    }));
+    variacoesPayload.push({
+      sku_variacao: skuNova,
+      atributos: novosAtributos,
+    });
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      await apiFetch(`/api/produtos/${encodeURIComponent(skuAtual)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          nome_produto: produtoAtual.nome_produto,
+          sku: produtoAtual.sku,
+          preco: Number(produtoAtual.preco),
+          tem_variacoes: temVariacoes,
+          variacoes: variacoesPayload,
+        }),
+      });
+      document.getElementById("novaVarSku").value = "";
+      document.querySelectorAll(".nova-attr-input").forEach(inp => inp.value = "");
+      msg.style.color = "var(--green)";
+      msg.textContent = `Variação "${skuNova}" adicionada com sucesso!`;
+      await carregarProduto();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Atualizar estoque em lote
+  document.getElementById("btnSalvarEstoque").addEventListener("click", async () => {
+    const msg = document.getElementById("msgEstoque");
+    const motivo = document.getElementById("motivoEstoque").value.trim();
+    const inputs = Array.from(document.querySelectorAll(".est-input"));
+
+    const alterados = inputs
+      .filter(inp => Number(inp.value) !== Number(inp.dataset.orig))
+      .map(inp => ({
+        sku_variacao: inp.dataset.sku,
+        estoque: Number(inp.value),
+        ...(motivo ? { motivo } : {}),
+      }));
+
+    if (!alterados.length) {
+      msg.style.color = "var(--text-muted)";
+      msg.textContent = "Nenhum saldo foi alterado.";
+      return;
+    }
+
+    msg.style.color = "var(--text-muted)";
+    msg.textContent = "Salvando...";
+    try {
+      await apiFetch("/api/estoque", {
+        method: "POST",
+        body: JSON.stringify(alterados),
+      });
+      document.getElementById("motivoEstoque").value = "";
+      msg.style.color = "var(--green)";
+      msg.textContent = `${alterados.length} saldo(s) atualizado(s) com log registrado!`;
+      await carregarProduto();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    }
+  });
+
+  // Excluir produto inteiro
+  document.getElementById("btnExcluirProduto").addEventListener("click", async () => {
+    if (!confirm(`Excluir o produto "${skuAtual}" e todas as suas variações? Pedidos antigos continuam salvos via snapshot.`)) return;
+    try {
+      await apiFetch(`/api/produtos/${encodeURIComponent(skuAtual)}`, { method: "DELETE" });
+      window.location.href = "/dashboard/produtos";
+    } catch (err) {
+      alert(`Erro ao excluir produto: ${err.message}`);
+    }
+  });
+
+  carregarProduto();
+</script>
+{% endblock %}
