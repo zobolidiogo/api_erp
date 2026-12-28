@@ -1,0 +1,214 @@
+{% extends "layout.html" %}
+
+{% block title %}Pedido #{{ id_pedido }} — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <a href="/dashboard/pedidos" class="link-red" style="display:inline-block; margin-bottom:6px;">← Voltar para pedidos</a>
+      <h1 class="page-title">Pedido #{{ id_pedido }}</h1>
+      <p class="page-subtitle" id="subtituloPedido">Carregando informações...</p>
+    </div>
+    <div id="badgeStatusTopo"></div>
+  </div>
+
+  <div id="erroContainer" class="card" style="display:none; margin-bottom:18px; border-color:var(--red-border); background:var(--red-soft);">
+    <div class="card-body" style="color:var(--red); font-weight:600;" id="erroMsg"></div>
+  </div>
+
+  <div id="conteudoPedido" style="display:none;">
+    <!-- Resumo + Cliente -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:18px; margin-bottom:20px;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Cliente (Snapshot)</h2>
+        </div>
+        <div class="card-body" style="display:grid; gap:8px; font-size:13.5px;">
+          <div><span style="color:var(--text-muted);">Nome:</span> <strong id="cliNome">—</strong></div>
+          <div><span style="color:var(--text-muted);">E-mail:</span> <span class="mono" id="cliEmail">—</span></div>
+          <div><span style="color:var(--text-muted);">CPF/CNPJ:</span> <span class="mono" id="cliDoc">—</span></div>
+          <div><span style="color:var(--text-muted);">Telefone:</span> <span class="mono" id="cliTel">—</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Resumo do Pedido</h2>
+        </div>
+        <div class="card-body" style="display:grid; gap:8px; font-size:13.5px;">
+          <div><span style="color:var(--text-muted);">Data:</span> <span class="mono" id="pedData">—</span></div>
+          <div><span style="color:var(--text-muted);">Total de itens:</span> <strong class="mono" id="pedQtd">—</strong></div>
+          <div><span style="color:var(--text-muted);">Valor total:</span> <strong class="mono" style="font-size:16px; color:var(--red);" id="pedTotal">—</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Itens -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Itens do Pedido</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU Variação</th>
+              <th>Produto</th>
+              <th>Qtd.</th>
+              <th>Preço Unit.</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyItens"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Histórico + Atualizar Status -->
+    <div style="display:grid; grid-template-columns: 1.4fr 1fr; gap:18px;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Histórico de Status</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Data</th>
+                <th>Comentário</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyHistorico"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Atualizar Status</h2>
+        </div>
+        <div class="card-body">
+          <form id="formStatus" style="display:grid; gap:12px;">
+            <div>
+              <label class="label" for="novoStatus">Novo status</label>
+              <select class="select" id="novoStatus" required>
+                <option value="pendente">Pendente</option>
+                <option value="pago">Pago</option>
+                <option value="faturado">Faturado</option>
+                <option value="enviado">Enviado</option>
+                <option value="entregue">Entregue</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+            </div>
+            <div>
+              <label class="label" for="novoComentario">Comentário (opcional)</label>
+              <input class="input" id="novoComentario" type="text" placeholder="Ex: Pagamento aprovado via PIX" />
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnSalvarStatus">Salvar novo status</button>
+            <div id="msgStatus" style="font-size:12.5px;"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const ID_PEDIDO = {{ id_pedido }};
+
+  function fmtData(dt) {
+    if (!dt) return "—";
+    const d = new Date(dt);
+    if (isNaN(d)) return dt;
+    return d.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  async function carregarPedido() {
+    try {
+      const p = await apiFetch(`/api/pedidos/${ID_PEDIDO}`);
+      document.getElementById("erroContainer").style.display = "none";
+      document.getElementById("conteudoPedido").style.display = "block";
+
+      document.getElementById("subtituloPedido").textContent = `Registrado em ${fmtData(p.dt_pedido)}`;
+      document.getElementById("badgeStatusTopo").innerHTML = statusBadge(p.status_atual);
+
+      document.getElementById("cliNome").textContent = p.nome_cliente || "—";
+      document.getElementById("cliEmail").textContent = p.email_cliente || "—";
+      document.getElementById("cliDoc").textContent = p.cpf_cnpj || "—";
+      document.getElementById("cliTel").textContent = p.telefone || "—";
+
+      document.getElementById("pedData").textContent = fmtData(p.dt_pedido);
+      document.getElementById("pedQtd").textContent = p.qtd_total_itens ?? 0;
+      document.getElementById("pedTotal").textContent = fmtBRL(p.valor_total);
+
+      // Itens
+      const tbItens = document.getElementById("tbodyItens");
+      const itens = p.itens || [];
+      tbItens.innerHTML = itens.length
+        ? itens.map(it => `
+            <tr>
+              <td class="mono">${it.sku_variacao}</td>
+              <td>${it.nome_produto}</td>
+              <td class="mono">${it.quantidade}</td>
+              <td class="mono">${fmtBRL(it.preco_unitario)}</td>
+              <td class="mono"><strong>${fmtBRL(it.subtotal)}</strong></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="empty-row">Sem itens registrados.</td></tr>`;
+
+      // Histórico
+      const tbHist = document.getElementById("tbodyHistorico");
+      const hist = p.historico || [];
+      tbHist.innerHTML = hist.length
+        ? hist.map(h => `
+            <tr>
+              <td>${statusBadge(h.status)}</td>
+              <td class="mono">${fmtData(h.dt_atualizacao)}</td>
+              <td style="white-space:normal;">${h.comentario || "—"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="3" class="empty-row">Sem histórico de status.</td></tr>`;
+    } catch (err) {
+      document.getElementById("conteudoPedido").style.display = "none";
+      document.getElementById("erroContainer").style.display = "block";
+      document.getElementById("erroMsg").textContent = `Erro ao carregar pedido: ${err.message}`;
+    }
+  }
+
+  document.getElementById("formStatus").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSalvarStatus");
+    const msg = document.getElementById("msgStatus");
+    const status = document.getElementById("novoStatus").value;
+    const comentario = document.getElementById("novoComentario").value.trim();
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      await apiFetch(`/api/pedidos/${ID_PEDIDO}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status, comentario }),
+      });
+      document.getElementById("novoComentario").value = "";
+      msg.style.color = "var(--green)";
+      msg.textContent = "Status atualizado com sucesso!";
+      await carregarPedido();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  carregarPedido();
+</script>
+{% endblock %}
