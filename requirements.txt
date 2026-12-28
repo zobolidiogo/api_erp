@@ -2,3 +2,4 @@ flask
 oracledb
 python-dotenv
 PyJWT
+gunicorn
