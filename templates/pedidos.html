@@ -1,0 +1,292 @@
+{% extends "layout.html" %}
+
+{% block title %}Pedidos — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Pedidos</h1>
+      <p class="page-subtitle">Acompanhe os pedidos registrados e clique na lupa para ver os detalhes.</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn" id="btnRecarregar">↻ Atualizar</button>
+      <button class="btn btn-primary" id="btnToggleNovo">+ Novo Pedido</button>
+    </div>
+  </div>
+
+  <!-- Form Novo Pedido -->
+  <div class="card" id="cardNovoPedido" style="display:none; margin-bottom:18px; border-color:var(--red-border);">
+    <div class="card-header">
+      <h2 class="card-title">Criar Novo Pedido</h2>
+      <button class="btn btn-sm" id="btnFecharNovo">Fechar</button>
+    </div>
+    <div class="card-body">
+      <form id="formNovoPedido" style="display:grid; gap:14px;">
+        <div>
+          <label class="label" for="selCliente">Cliente</label>
+          <select class="select" id="selCliente" required>
+            <option value="">Carregando clientes...</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="label">Itens do pedido</label>
+          <div id="boxItensPedido" style="display:grid; gap:10px;"></div>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" id="btnCriarPedido">Finalizar Pedido</button>
+          <button type="button" class="btn btn-sm" id="btnAddItemPed">+ Adicionar item</button>
+          <span id="msgNovoPedido" style="font-size:12.5px;"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card" style="margin-bottom: 18px;">
+    <div class="card-body" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+      <div style="flex:1; min-width:220px;">
+        <label class="label" for="filtroBusca">Buscar por ID ou cliente</label>
+        <input class="input" id="filtroBusca" type="text" placeholder="Ex: 1, Diogo, usuario@email.com..." />
+      </div>
+      <div style="width:200px;">
+        <label class="label" for="filtroStatus">Status</label>
+        <select class="select" id="filtroStatus">
+          <option value="">Todos</option>
+          <option value="pendente">Pendente</option>
+          <option value="pago">Pago</option>
+          <option value="faturado">Faturado</option>
+          <option value="enviado">Enviado</option>
+          <option value="entregue">Entregue</option>
+          <option value="cancelado">Cancelado</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabela de Pedidos -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Lista de Pedidos</h2>
+      <span class="badge badge-gray" id="contadorPedidos">0 pedidos</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Cliente</th>
+            <th>Data</th>
+            <th>Itens</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th style="text-align:right;">Detalhes</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyPedidos">
+          <tr><td colspan="7" class="empty-row">Carregando pedidos da API...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let todosPedidos = [];
+  let variacoesDisp = [];
+  let itensForm = [{ sku_variacao: "", quantidade: 1 }];
+
+  function fmtData(dt) {
+    if (!dt) return "—";
+    const d = new Date(dt);
+    if (isNaN(d)) return dt;
+    return d.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function renderItensForm() {
+    const box = document.getElementById("boxItensPedido");
+    const optsHtml = variacoesDisp.map(v =>
+      `<option value="${v.sku_variacao}">${v.sku_variacao} — ${v.nome_produto} (${fmtBRL(v.preco)} · Est: ${v.estoque})</option>`
+    ).join("");
+
+    box.innerHTML = itensForm.map((it, idx) => `
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; background:var(--bg); padding:10px; border-radius:8px; border:1px solid var(--border);">
+        <div style="flex:1; min-width:240px;">
+          <label class="label">Variação #${idx + 1}</label>
+          <select class="select mono" data-psku="${idx}" required>
+            <option value="">Selecione a variação...</option>
+            ${optsHtml}
+          </select>
+        </div>
+        <div style="width:110px;">
+          <label class="label">Qtd.</label>
+          <input class="input mono" type="number" min="1" data-pqtd="${idx}" value="${it.quantidade}" required />
+        </div>
+        ${itensForm.length > 1 ? `<button type="button" class="btn btn-danger-outline btn-sm" data-prem="${idx}">Remover</button>` : ""}
+      </div>
+    `).join("");
+
+    // Mantém valores selecionados
+    itensForm.forEach((it, idx) => {
+      const sel = box.querySelector(`[data-psku="${idx}"]`);
+      if (sel) {
+        sel.value = it.sku_variacao;
+        sel.addEventListener("change", () => { itensForm[idx].sku_variacao = sel.value; });
+      }
+      const qtd = box.querySelector(`[data-pqtd="${idx}"]`);
+      if (qtd) {
+        qtd.addEventListener("input", () => { itensForm[idx].quantidade = Number(qtd.value) || 1; });
+      }
+    });
+
+    box.querySelectorAll("[data-prem]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        itensForm.splice(Number(btn.dataset.prem), 1);
+        renderItensForm();
+      });
+    });
+  }
+
+  async function carregarAuxiliaresPedido() {
+    try {
+      const [clientes, catalogo] = await Promise.all([
+        apiFetch("/api/clientes"),
+        apiFetch("/api/catalogo"),
+      ]);
+
+      const selCli = document.getElementById("selCliente");
+      selCli.innerHTML = `<option value="">Selecione o cliente...</option>` +
+        clientes.map(c => `<option value="${c.id_cliente}">#${c.id_cliente} — ${c.nome} (${c.cpf_cnpj})</option>`).join("");
+
+      variacoesDisp = [];
+      catalogo.forEach(p => {
+        (p.variacoes || []).forEach(v => {
+          variacoesDisp.push({
+            sku_variacao: v.sku_variacao,
+            nome_produto: p.nome_produto,
+            preco: p.preco,
+            estoque: v.estoque,
+          });
+        });
+      });
+      renderItensForm();
+    } catch (err) {
+      document.getElementById("msgNovoPedido").style.color = "var(--red)";
+      document.getElementById("msgNovoPedido").textContent = `Erro ao carregar clientes/catálogo: ${err.message}`;
+    }
+  }
+
+  function renderPedidos() {
+    const busca = (document.getElementById("filtroBusca").value || "").trim().toLowerCase();
+    const status = (document.getElementById("filtroStatus").value || "").trim().toLowerCase();
+
+    const filtrados = todosPedidos.filter(p => {
+      const matchStatus = !status || (p.status_atual || "").toLowerCase() === status;
+      const matchBusca = !busca
+        || String(p.id_pedido).includes(busca)
+        || (p.nome_cliente || "").toLowerCase().includes(busca)
+        || (p.email_cliente || "").toLowerCase().includes(busca);
+      return matchStatus && matchBusca;
+    });
+
+    document.getElementById("contadorPedidos").textContent =
+      `${filtrados.length} ${filtrados.length === 1 ? "pedido" : "pedidos"}`;
+
+    const tbody = document.getElementById("tbodyPedidos");
+    if (!filtrados.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-row">Nenhum pedido encontrado.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtrados.map(p => `
+      <tr>
+        <td class="mono"><strong>#${p.id_pedido}</strong></td>
+        <td>
+          <div style="font-weight:600;">${p.nome_cliente}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${p.email_cliente || ""}</div>
+        </td>
+        <td class="mono">${fmtData(p.dt_pedido)}</td>
+        <td class="mono">${p.qtd_total_itens}</td>
+        <td class="mono"><strong>${fmtBRL(p.valor_total)}</strong></td>
+        <td>${statusBadge(p.status_atual)}</td>
+        <td style="text-align:right;">
+          <a href="/dashboard/pedidos/${p.id_pedido}" class="btn btn-sm" title="Ver detalhes do pedido #${p.id_pedido}">
+            🔍 Ver
+          </a>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function carregarPedidos() {
+    const tbody = document.getElementById("tbodyPedidos");
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-row">Carregando pedidos da API...</td></tr>`;
+    try {
+      todosPedidos = await apiFetch("/api/pedidos");
+      renderPedidos();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-row" style="color:var(--red);">Erro ao carregar: ${err.message}</td></tr>`;
+    }
+  }
+
+  const cardNovo = document.getElementById("cardNovoPedido");
+  document.getElementById("btnToggleNovo").addEventListener("click", () => {
+    const abrir = cardNovo.style.display === "none";
+    cardNovo.style.display = abrir ? "block" : "none";
+    if (abrir) carregarAuxiliaresPedido();
+  });
+  document.getElementById("btnFecharNovo").addEventListener("click", () => {
+    cardNovo.style.display = "none";
+  });
+  document.getElementById("btnAddItemPed").addEventListener("click", () => {
+    itensForm.push({ sku_variacao: "", quantidade: 1 });
+    renderItensForm();
+  });
+
+  document.getElementById("formNovoPedido").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnCriarPedido");
+    const msg = document.getElementById("msgNovoPedido");
+    const id_cliente = Number(document.getElementById("selCliente").value);
+
+    const itens = itensForm.map(i => ({
+      sku_variacao: i.sku_variacao,
+      quantidade: Number(i.quantidade),
+    }));
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      const res = await apiFetch("/api/pedidos", {
+        method: "POST",
+        body: JSON.stringify({ id_cliente, itens }),
+      });
+      itensForm = [{ sku_variacao: "", quantidade: 1 }];
+      document.getElementById("selCliente").value = "";
+      msg.style.color = "var(--green)";
+      msg.textContent = `Pedido #${res.id_pedido} criado (${fmtBRL(res.valor_total)})! Estoque baixado e log registrado.`;
+      await carregarPedidos();
+      await carregarAuxiliaresPedido();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("filtroBusca").addEventListener("input", renderPedidos);
+  document.getElementById("filtroStatus").addEventListener("change", renderPedidos);
+  document.getElementById("btnRecarregar").addEventListener("click", carregarPedidos);
+
+  carregarPedidos();
+</script>
+{% endblock %}
