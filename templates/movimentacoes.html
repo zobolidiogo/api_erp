@@ -1,0 +1,237 @@
+{% extends "layout.html" %}
+
+{% block title %}Movimentações de Estoque — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Movimentações de Estoque</h1>
+      <p class="page-subtitle">Histórico completo de auditoria: saldo anterior, novo, usuário, IP de origem e motivo.</p>
+    </div>
+    <button class="btn" id="btnRecarregar">↻ Atualizar</button>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card" style="margin-bottom: 18px;">
+    <div class="card-body" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+      <div style="flex:1; min-width:200px;">
+        <label class="label" for="filtroSku">SKU da Variação (API)</label>
+        <input class="input mono" id="filtroSku" type="text" placeholder="Ex: CAM-002-PM" />
+      </div>
+
+      <div style="width:190px;">
+        <label class="label" for="filtroTipo">Tipo (API)</label>
+        <select class="select" id="filtroTipo">
+          <option value="">Todos</option>
+          <option value="AJUSTE_MANUAL">AJUSTE_MANUAL</option>
+          <option value="VENDA_PEDIDO">VENDA_PEDIDO</option>
+        </select>
+      </div>
+
+      <div style="flex:1; min-width:200px;">
+        <label class="label" for="filtroBuscaLocal">Busca rápida (usuário, IP ou motivo)</label>
+        <input class="input" id="filtroBuscaLocal" type="text" placeholder="Ex: admin, 127.0.0.1, pedido #1..." />
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" id="btnFiltrar">Filtrar</button>
+        <button class="btn" id="btnLimpar">Limpar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resumo rápido dos registros exibidos -->
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin-bottom:18px;">
+    <div class="card">
+      <div class="card-body" style="padding:14px 16px;">
+        <div style="font-size:12px; color:var(--text-muted); font-weight:500;">Registros exibidos</div>
+        <div class="mono" style="font-size:22px; font-weight:700; margin-top:2px;" id="resTotal">0</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-body" style="padding:14px 16px;">
+        <div style="font-size:12px; color:var(--text-muted); font-weight:500;">Entradas (soma +)</div>
+        <div class="mono" style="font-size:22px; font-weight:700; color:var(--green); margin-top:2px;" id="resEntradas">+0</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-body" style="padding:14px 16px;">
+        <div style="font-size:12px; color:var(--text-muted); font-weight:500;">Saídas (soma -)</div>
+        <div class="mono" style="font-size:22px; font-weight:700; color:var(--red); margin-top:2px;" id="resSaidas">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabela de Auditoria -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Log de Movimentações</h2>
+      <span class="badge badge-gray" id="contadorMovs">0 movimentações</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Data</th>
+            <th>SKU Variação</th>
+            <th>Tipo</th>
+            <th>Saldo</th>
+            <th>Dif.</th>
+            <th>Usuário</th>
+            <th>IP Origem</th>
+            <th>Motivo</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyMovs">
+          <tr><td colspan="9" class="empty-row">Carregando movimentações da API...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let movsCarregadas = [];
+
+  function fmtData(dt) {
+    if (!dt) return "—";
+    const d = new Date(dt);
+    if (isNaN(d)) return dt;
+    return d.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
+  function renderTabela() {
+    const busca = (document.getElementById("filtroBuscaLocal").value || "").trim().toLowerCase();
+
+    const filtradas = movsCarregadas.filter(m => {
+      if (!busca) return true;
+      return (m.sku_variacao || "").toLowerCase().includes(busca)
+        || (m.usuario || "").toLowerCase().includes(busca)
+        || (m.ip_origem || "").toLowerCase().includes(busca)
+        || (m.motivo || "").toLowerCase().includes(busca)
+        || (m.tipo || "").toLowerCase().includes(busca);
+    });
+
+    // Atualiza contadores
+    let entradas = 0;
+    let saidas = 0;
+    filtradas.forEach(m => {
+      const dif = Number(m.diferenca || 0);
+      if (dif > 0) entradas += dif;
+      if (dif < 0) saidas += dif;
+    });
+
+    document.getElementById("resTotal").textContent = filtradas.length;
+    document.getElementById("resEntradas").textContent = `+${entradas}`;
+    document.getElementById("resSaidas").textContent = `${saidas}`;
+    document.getElementById("contadorMovs").textContent =
+      `${filtradas.length} ${filtradas.length === 1 ? "movimentação" : "movimentações"}`;
+
+    const tbody = document.getElementById("tbodyMovs");
+    if (!filtradas.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-row">Nenhuma movimentação encontrada para os filtros atuais.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtradas.map(m => {
+      const dif = Number(m.diferenca || 0);
+      const difCor = dif > 0 ? "var(--green)" : dif < 0 ? "var(--red)" : "var(--text-muted)";
+      const difTxt = dif > 0 ? `+${dif}` : `${dif}`;
+      const tipoBadge = m.tipo === "VENDA_PEDIDO"
+        ? `<span class="badge badge-red">VENDA_PEDIDO</span>`
+        : `<span class="badge badge-gray">${m.tipo}</span>`;
+
+      return `
+        <tr>
+          <td class="mono">#${m.id_movimentacao}</td>
+          <td class="mono">${fmtData(m.dt_movimentacao)}</td>
+          <td class="mono">
+            <a href="#" class="link-red" data-sku-click="${m.sku_variacao}" title="Filtrar por este SKU">${m.sku_variacao}</a>
+          </td>
+          <td>${tipoBadge}</td>
+          <td class="mono">${m.estoque_anterior} → ${m.estoque_novo}</td>
+          <td class="mono" style="font-weight:700; color:${difCor};">${difTxt}</td>
+          <td class="mono">${m.usuario || "—"}</td>
+          <td class="mono">${m.ip_origem || "—"}</td>
+          <td style="white-space:normal; max-width:260px;">${m.motivo || "—"}</td>
+        </tr>
+      `;
+    }).join("");
+
+    // Clicar no SKU dentro da tabela já filtra por ele
+    document.querySelectorAll("[data-sku-click]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        document.getElementById("filtroSku").value = el.dataset.skuClick;
+        aplicarFiltrosApi();
+      });
+    });
+  }
+
+  async function carregarMovimentacoes() {
+    const sku = (document.getElementById("filtroSku").value || "").trim().toUpperCase();
+    const tipo = (document.getElementById("filtroTipo").value || "").trim().toUpperCase();
+
+    const qs = new URLSearchParams();
+    if (sku) qs.set("sku_variacao", sku);
+    if (tipo) qs.set("tipo", tipo);
+    const url = qs.toString() ? `/api/estoque/historico?${qs.toString()}` : "/api/estoque/historico";
+
+    const tbody = document.getElementById("tbodyMovs");
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-row">Carregando movimentações da API...</td></tr>`;
+    try {
+      movsCarregadas = await apiFetch(url);
+      renderTabela();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-row" style="color:var(--red);">Erro ao carregar: ${err.message}</td></tr>`;
+    }
+  }
+
+  function aplicarFiltrosApi() {
+    const sku = (document.getElementById("filtroSku").value || "").trim().toUpperCase();
+    const tipo = (document.getElementById("filtroTipo").value || "").trim().toUpperCase();
+
+    const qs = new URLSearchParams();
+    if (sku) qs.set("sku_variacao", sku);
+    if (tipo) qs.set("tipo", tipo);
+    const novaUrl = qs.toString() ? `/dashboard/movimentacoes?${qs.toString()}` : "/dashboard/movimentacoes";
+    window.history.replaceState({}, "", novaUrl);
+
+    carregarMovimentacoes();
+  }
+
+  // Inicializa lendo ?sku_variacao=... e ?tipo=... da URL
+  const paramsUrl = new URLSearchParams(window.location.search);
+  if (paramsUrl.get("sku_variacao")) {
+    document.getElementById("filtroSku").value = paramsUrl.get("sku_variacao").toUpperCase();
+  }
+  if (paramsUrl.get("tipo")) {
+    document.getElementById("filtroTipo").value = paramsUrl.get("tipo").toUpperCase();
+  }
+
+  document.getElementById("btnFiltrar").addEventListener("click", aplicarFiltrosApi);
+  document.getElementById("filtroTipo").addEventListener("change", aplicarFiltrosApi);
+  document.getElementById("filtroSku").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") aplicarFiltrosApi();
+  });
+  document.getElementById("filtroBuscaLocal").addEventListener("input", renderTabela);
+  document.getElementById("btnLimpar").addEventListener("click", () => {
+    document.getElementById("filtroSku").value = "";
+    document.getElementById("filtroTipo").value = "";
+    document.getElementById("filtroBuscaLocal").value = "";
+    aplicarFiltrosApi();
+  });
+  document.getElementById("btnRecarregar").addEventListener("click", carregarMovimentacoes);
+
+  carregarMovimentacoes();
+</script>
+{% endblock %}
