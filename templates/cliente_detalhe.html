@@ -1,0 +1,235 @@
+{% extends "layout.html" %}
+
+{% block title %}Cliente #{{ id_cliente }} — E-Commerce &amp; ERP{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <a href="/dashboard/clientes" class="link-red" style="display:inline-block; margin-bottom:6px;">← Voltar para clientes</a>
+      <h1 class="page-title" id="tituloCliente">Cliente #{{ id_cliente }}</h1>
+      <p class="page-subtitle" id="subtituloCliente">Carregando informações...</p>
+    </div>
+    <button class="btn btn-danger-outline" id="btnExcluirCliente" style="display:none;">Excluir cliente</button>
+  </div>
+
+  <div id="erroContainer" class="card" style="display:none; margin-bottom:18px; border-color:var(--red-border); background:var(--red-soft);">
+    <div class="card-body" style="color:var(--red); font-weight:600;" id="erroMsg"></div>
+  </div>
+
+  <div id="conteudoCliente" style="display:none;">
+    <!-- Dados + Edição -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:18px; margin-bottom:20px;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Dados Cadastrais</h2>
+        </div>
+        <div class="card-body" style="display:grid; gap:8px; font-size:13.5px;">
+          <div><span style="color:var(--text-muted);">ID:</span> <strong class="mono" id="cliId">—</strong></div>
+          <div><span style="color:var(--text-muted);">Nome:</span> <strong id="cliNome">—</strong></div>
+          <div><span style="color:var(--text-muted);">CPF/CNPJ:</span> <span class="mono" id="cliDoc">—</span></div>
+          <div><span style="color:var(--text-muted);">E-mail atual:</span> <span class="mono" id="cliEmailAtual">—</span></div>
+          <div><span style="color:var(--text-muted);">Telefone atual:</span> <span class="mono" id="cliTelAtual">—</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Atualizar Contato</h2>
+        </div>
+        <div class="card-body">
+          <form id="formEditarCliente" style="display:grid; gap:12px;">
+            <div>
+              <label class="label" for="inputEmail">E-mail</label>
+              <input class="input mono" id="inputEmail" type="email" required />
+            </div>
+            <div>
+              <label class="label" for="inputTelefone">Telefone (DDI 55 + DDD + número)</label>
+              <input class="input mono" id="inputTelefone" type="text" maxlength="19" placeholder="+55 (47) 99999-9999" required />
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnSalvarCliente">Salvar alterações</button>
+            <div id="msgCliente" style="font-size:12.5px;"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pedidos do Cliente -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Pedidos do Cliente</h2>
+        <span class="badge badge-gray" id="contadorPedidosCliente">0 pedidos</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th>
+              <th>Data</th>
+              <th>Itens</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th style="text-align:right;">Detalhes</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyPedidosCliente">
+            <tr><td colspan="6" class="empty-row">Carregando pedidos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const ID_CLIENTE = {{ id_cliente }};
+
+  function somenteDigitos(valor) {
+    return String(valor || "").replace(/\D/g, "");
+  }
+
+  function formatarDoc(valor) {
+    const d = somenteDigitos(valor).slice(0, 14);
+    if (d.length <= 11) {
+      return d
+        .replace(/(\d{3})(\d)/, "$1.$2")
+        .replace(/(\d{3})(\d)/, "$1.$2")
+        .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+    }
+    return d
+      .replace(/^(\d{2})(\d)/, "$1.$2")
+      .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+      .replace(/\.(\d{3})(\d)/, ".$1/$2")
+      .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+  }
+
+  function formatarTelefone(valor) {
+    let d = somenteDigitos(valor);
+    if (!d) return "";
+    d = d.slice(0, 13);
+    if (d.length <= 2) return `+${d}`;
+    const ddi = d.slice(0, 2);
+    const resto = d.slice(2);
+    if (resto.length <= 2) return `+${ddi} (${resto}`;
+    const ddd = resto.slice(0, 2);
+    const num = resto.slice(2);
+    if (num.length <= 4) return `+${ddi} (${ddd}) ${num}`;
+    if (num.length <= 8) return `+${ddi} (${ddd}) ${num.slice(0, 4)}-${num.slice(4)}`;
+    return `+${ddi} (${ddd}) ${num.slice(0, 5)}-${num.slice(5, 9)}`;
+  }
+
+  function fmtData(dt) {
+    if (!dt) return "—";
+    const d = new Date(dt);
+    if (isNaN(d)) return dt;
+    return d.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  async function carregarCliente() {
+    try {
+      const [c, todosPedidos] = await Promise.all([
+        apiFetch(`/api/clientes/${ID_CLIENTE}`),
+        apiFetch("/api/pedidos"),
+      ]);
+
+      const docFmt = c.cpf_cnpj ? formatarDoc(c.cpf_cnpj) : "—";
+      const telFmt = c.telefone ? formatarTelefone(c.telefone) : "—";
+
+      document.getElementById("erroContainer").style.display = "none";
+      document.getElementById("conteudoCliente").style.display = "block";
+      document.getElementById("btnExcluirCliente").style.display = "inline-flex";
+
+      document.getElementById("tituloCliente").textContent = c.nome;
+      document.getElementById("subtituloCliente").textContent = `ID #${c.id_cliente} · ${docFmt}`;
+
+      document.getElementById("cliId").textContent = `#${c.id_cliente}`;
+      document.getElementById("cliNome").textContent = c.nome;
+      document.getElementById("cliDoc").textContent = docFmt;
+      document.getElementById("cliEmailAtual").textContent = c.email || "—";
+      document.getElementById("cliTelAtual").textContent = telFmt;
+
+      document.getElementById("inputEmail").value = c.email || "";
+      document.getElementById("inputTelefone").value = c.telefone ? telFmt : "+55 ";
+
+      const pedidosDoCliente = todosPedidos.filter(p => Number(p.id_cliente) === Number(ID_CLIENTE));
+      document.getElementById("contadorPedidosCliente").textContent =
+        `${pedidosDoCliente.length} ${pedidosDoCliente.length === 1 ? "pedido" : "pedidos"}`;
+
+      const tb = document.getElementById("tbodyPedidosCliente");
+      if (!pedidosDoCliente.length) {
+        tb.innerHTML = `<tr><td colspan="6" class="empty-row">Este cliente ainda não realizou pedidos.</td></tr>`;
+        return;
+      }
+
+      tb.innerHTML = pedidosDoCliente.map(p => `
+        <tr>
+          <td class="mono"><strong>#${p.id_pedido}</strong></td>
+          <td class="mono">${fmtData(p.dt_pedido)}</td>
+          <td class="mono">${p.qtd_total_itens}</td>
+          <td class="mono"><strong>${fmtBRL(p.valor_total)}</strong></td>
+          <td>${statusBadge(p.status_atual)}</td>
+          <td style="text-align:right;">
+            <a href="/dashboard/pedidos/${p.id_pedido}" class="btn btn-sm">🔍 Ver pedido</a>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      document.getElementById("conteudoCliente").style.display = "none";
+      document.getElementById("btnExcluirCliente").style.display = "none";
+      document.getElementById("erroContainer").style.display = "block";
+      document.getElementById("erroMsg").textContent = `Erro ao carregar cliente: ${err.message}`;
+    }
+  }
+
+  // Máscaras em tempo real na edição
+  document.getElementById("inputEmail").addEventListener("input", (e) => {
+    e.target.value = e.target.value.toLowerCase();
+  });
+  document.getElementById("inputTelefone").addEventListener("input", (e) => {
+    e.target.value = formatarTelefone(e.target.value);
+  });
+
+  document.getElementById("formEditarCliente").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSalvarCliente");
+    const msg = document.getElementById("msgCliente");
+    const email = document.getElementById("inputEmail").value.trim().toLowerCase();
+    const telefone = document.getElementById("inputTelefone").value.trim();
+
+    btn.disabled = true;
+    msg.textContent = "";
+    try {
+      await apiFetch(`/api/clientes/${ID_CLIENTE}`, {
+        method: "PUT",
+        body: JSON.stringify({ email, telefone }),
+      });
+      msg.style.color = "var(--green)";
+      msg.textContent = "Contato do cliente atualizado com sucesso!";
+      await carregarCliente();
+    } catch (err) {
+      msg.style.color = "var(--red)";
+      msg.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btnExcluirCliente").addEventListener("click", async () => {
+    if (!confirm(`Excluir o cliente #${ID_CLIENTE}? Os pedidos antigos continuam salvos via snapshot.`)) return;
+    try {
+      await apiFetch(`/api/clientes/${ID_CLIENTE}`, { method: "DELETE" });
+      window.location.href = "/dashboard/clientes";
+    } catch (err) {
+      alert(`Erro ao excluir cliente: ${err.message}`);
+    }
+  });
+
+  carregarCliente();
+</script>
+{% endblock %}
