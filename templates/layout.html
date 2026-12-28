@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <link rel="icon" type="x-icon" href="{{ url_for('static', filename='favicon.ico') }}" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Painel E-Commerce &amp; ERP{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}" />
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="{{ url_for('static', filename='favicon.ico') }}" width="32" height="32" alt="Logo" class="logo-icon" />
+        <div class="brand-name">ERP-API Dashboard</div>
+      </div>
+
+      <nav class="nav">
+        <a href="/dashboard" class="{% if active_page == 'dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="/dashboard/pedidos" class="{% if active_page == 'pedidos' %}active{% endif %}">Pedidos</a>
+        <a href="/dashboard/produtos" class="{% if active_page == 'produtos' %}active{% endif %}">Produtos</a>
+        <a href="/dashboard/clientes" class="{% if active_page == 'clientes' %}active{% endif %}">Clientes</a>
+        <a href="/dashboard/movimentacoes" class="{% if active_page == 'movimentacoes' %}active{% endif %}">Movimentações</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/">← Documentação da API</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="bannerDemo" style="display:none; margin-bottom:16px; padding:10px 14px; border-radius:8px; border:1px solid var(--red-border); background:var(--red-soft); color:var(--red); font-size:13px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <span>
+          <strong>Modo Demo (user):</strong> você pode consultar tudo, editar e fazer até <strong>10 cadastros (POST) por hora</strong>. Edições (PUT) e exclusões (DELETE) estão bloqueadas.
+        </span>
+        <button class="btn btn-sm" id="btnSairDemo" type="button">Trocar conta</button>
+      </div>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Modal de Login (exibido automaticamente se não houver token válido) -->
+  <div id="authModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); backdrop-filter:blur(3px); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div class="card" style="width:100%; max-width:380px; box-shadow:0 20px 50px rgba(0,0,0,0.2);">
+      <div class="card-header">
+        <h2 class="card-title">Acesso ao Dashboard</h2>
+        <span class="badge badge-red">JWT</span>
+      </div>
+      <div class="card-body">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+          Faça login para consumir a API. Para testar o portfólio, use a conta pública <strong>demo</strong> (<span class="mono">user</span> / <span class="mono">user</span>).
+        </p>
+        <form id="formDashLogin" style="display:grid; gap:12px;">
+          <div>
+            <label class="label" for="loginUser">Usuário</label>
+            <input class="input" id="loginUser" type="text" placeholder="user" required />
+          </div>
+          <div>
+            <label class="label" for="loginPass">Senha</label>
+            <input class="input" id="loginPass" type="password" placeholder="••••••" required />
+          </div>
+          <button type="submit" class="btn btn-primary" id="btnDashLogin">Entrar</button>
+          <button type="button" class="btn" id="btnUsarDemo">Usar conta demo (user / user)</button>
+          <a href="/" style="font-size:13px; color:var(--blue); text-decoration:underline; margin-top:6px;">Ver Documentação</a>
+
+          <div id="msgDashLogin" style="font-size:12.5px; color:var(--red);"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = "ecomm_jwt";
+    const ROLE_KEY = "ecomm_role";
+
+    function atualizarBannerDemo() {
+      const banner = document.getElementById("bannerDemo");
+      const role = localStorage.getItem(ROLE_KEY);
+      if (banner) {
+        banner.style.display = role === "demo" ? "flex" : "none";
+      }
+    }
+
+    function abrirModalLogin(msg = "") {
+      const modal = document.getElementById("authModal");
+      if (modal) modal.style.display = "flex";
+      const msgEl = document.getElementById("msgDashLogin");
+      if (msgEl) msgEl.textContent = msg;
+    }
+
+    function fecharModalLogin() {
+      const modal = document.getElementById("authModal");
+      if (modal) modal.style.display = "none";
+    }
+
+    // Helper global para todas as telas do dashboard consumirem a API
+    async function apiFetch(path, options = {}) {
+      const token = localStorage.getItem(TOKEN_KEY) || "";
+      const headers = {
+        "Accept": "application/json",
+        ...(options.headers || {}),
+      };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (options.body && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      const res = await fetch(path, { ...options, headers });
+      const data = await res.json().catch(() => null);
+
+      if (res.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(ROLE_KEY);
+        atualizarBannerDemo();
+        abrirModalLogin((data && data.erro) ? data.erro : "Sessão expirada. Faça login novamente.");
+        throw new Error((data && data.erro) ? data.erro : "Não autorizado (401).");
+      }
+
+      if (!res.ok) {
+        const msg = (data && data.erro) ? data.erro : `Erro HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function fmtBRL(valor) {
+      return Number(valor || 0).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      });
+    }
+
+    function statusBadge(status) {
+      const st = (status || "").toLowerCase();
+      if (["pago", "faturado", "enviado", "entregue"].includes(st)) {
+        return `<span class="badge badge-green">${status}</span>`;
+      }
+      if (st === "cancelado") {
+        return `<span class="badge badge-red">${status}</span>`;
+      }
+      return `<span class="badge badge-amber">${status || "Sem status"}</span>`;
+    }
+
+    document.getElementById("btnUsarDemo")?.addEventListener("click", () => {
+      document.getElementById("loginUser").value = "user";
+      document.getElementById("loginPass").value = "user";
+    });
+
+    document.getElementById("btnSairDemo")?.addEventListener("click", () => {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      atualizarBannerDemo();
+      abrirModalLogin();
+    });
+
+    document.getElementById("formDashLogin")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnDashLogin");
+      const msg = document.getElementById("msgDashLogin");
+      const usuario = document.getElementById("loginUser").value.trim();
+      const senha = document.getElementById("loginPass").value;
+
+      btn.disabled = true;
+      msg.textContent = "";
+      try {
+        const resp = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usuario, senha }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.erro || "Credenciais inválidas.");
+
+        localStorage.setItem(TOKEN_KEY, data.token);
+        localStorage.setItem(ROLE_KEY, data.role || "admin");
+        fecharModalLogin();
+        atualizarBannerDemo();
+        window.location.reload();
+      } catch (err) {
+        msg.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Ao abrir qualquer página do dashboard, já verifica se tem token
+    atualizarBannerDemo();
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      abrirModalLogin();
+    }
+  </script>
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
