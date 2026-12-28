@@ -1,0 +1,168 @@
+{% extends "layout.html" %}
+
+{% block title %}Dashboard — E-Commerce &amp; ERP{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Visão Geral</h1>
+      <p class="page-subtitle">Resumo operacional consumido em tempo real pela API REST.</p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a href="/dashboard/produtos" class="btn">Ver Produtos</a>
+      <a href="/dashboard/pedidos" class="btn btn-primary">Ver Pedidos</a>
+    </div>
+  </div>
+
+  <section class="kpi-grid">
+    <a href="/dashboard/pedidos" class="kpi-card">
+      <span class="kpi-label">Pedidos</span>
+      <span class="kpi-value" id="kpiPedidos">—</span>
+    </a>
+
+    <a href="/dashboard/produtos" class="kpi-card">
+      <span class="kpi-label">Produtos</span>
+      <span class="kpi-value" id="kpiProdutos">—</span>
+    </a>
+
+    <a href="/dashboard/clientes" class="kpi-card">
+      <span class="kpi-label">Clientes</span>
+      <span class="kpi-value" id="kpiClientes">—</span>
+    </a>
+
+    <a href="/dashboard/produtos" class="kpi-card" id="kpiSemEstoqueCard">
+      <span class="kpi-label">Variações sem estoque</span>
+      <span class="kpi-value" id="kpiSemEstoque">—</span>
+    </a>
+  </section>
+
+  <section class="dash-grid">
+    <!-- Últimos Pedidos -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Últimos Pedidos</h2>
+        <a href="/dashboard/pedidos" class="link-red">Ver todos →</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Cliente</th>
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyPedidos">
+            <tr><td colspan="4" class="empty-row">Carregando da API...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Últimas Movimentações -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Últimas Movimentações de Estoque</h2>
+        <a href="/dashboard/movimentacoes" class="link-red">Ver todas →</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU Variação</th>
+              <th>Tipo</th>
+              <th>Saldo</th>
+              <th>Dif.</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyMovs">
+            <tr><td colspan="4" class="empty-row">Carregando da API...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  async function carregarDashboard() {
+    try {
+      const [pedidos, catalogo, clientes, movs] = await Promise.all([
+        apiFetch("/api/pedidos"),
+        apiFetch("/api/catalogo"),
+        apiFetch("/api/clientes"),
+        apiFetch("/api/estoque/historico"),
+      ]);
+
+      // KPIs
+      document.getElementById("kpiPedidos").textContent = pedidos.length;
+      document.getElementById("kpiProdutos").textContent = catalogo.length;
+      document.getElementById("kpiClientes").textContent = clientes.length;
+
+      let semEstoque = 0;
+      catalogo.forEach(p => {
+        (p.variacoes || []).forEach(v => {
+          if (Number(v.estoque) === 0) semEstoque++;
+        });
+      });
+      document.getElementById("kpiSemEstoque").textContent = semEstoque;
+      if (semEstoque > 0) {
+        document.getElementById("kpiSemEstoqueCard").classList.add("alert");
+      }
+
+      // Tabela de Últimos Pedidos (top 5)
+      const tbPed = document.getElementById("tbodyPedidos");
+      const topPedidos = pedidos.slice(0, 5);
+      if (!topPedidos.length) {
+        tbPed.innerHTML = `<tr><td colspan="4" class="empty-row">Nenhum pedido registrado ainda.</td></tr>`;
+      } else {
+        tbPed.innerHTML = topPedidos.map(p => `
+          <tr>
+            <td class="mono"><a href="/dashboard/pedidos/${p.id_pedido}" class="link-red">#${p.id_pedido}</a></td>
+            <td>${p.nome_cliente}</td>
+            <td class="mono">${fmtBRL(p.valor_total)}</td>
+            <td>${statusBadge(p.status_atual)}</td>
+          </tr>
+        `).join("");
+      }
+
+      // Tabela de Últimas Movimentações (top 5)
+      const tbMov = document.getElementById("tbodyMovs");
+      const topMovs = movs.slice(0, 5);
+      if (!topMovs.length) {
+        tbMov.innerHTML = `<tr><td colspan="4" class="empty-row">Nenhuma movimentação de estoque ainda.</td></tr>`;
+      } else {
+        tbMov.innerHTML = topMovs.map(m => {
+          const dif = Number(m.diferenca);
+          const difClass = dif > 0 ? "diff-pos" : dif < 0 ? "diff-neg" : "";
+          const difTxt = dif > 0 ? `+${dif}` : `${dif}`;
+          const tipoBadge = m.tipo === "VENDA_PEDIDO"
+            ? `<span class="badge badge-red">VENDA_PEDIDO</span>`
+            : `<span class="badge badge-gray">${m.tipo}</span>`;
+          return `
+            <tr>
+              <td class="mono"><a href="/dashboard/movimentacoes?sku_variacao=${encodeURIComponent(m.sku_variacao)}" class="link-red">${m.sku_variacao}</a></td>
+              <td>${tipoBadge}</td>
+              <td class="mono">${m.estoque_anterior} → ${m.estoque_novo}</td>
+              <td class="mono ${difClass}">${difTxt}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+    } catch (err) {
+      document.getElementById("tbodyPedidos").innerHTML =
+        `<tr><td colspan="4" class="empty-row" style="color:#dc2626;">Erro: ${err.message}</td></tr>`;
+      document.getElementById("tbodyMovs").innerHTML =
+        `<tr><td colspan="4" class="empty-row" style="color:#dc2626;">Erro: ${err.message}</td></tr>`;
+    }
+  }
+
+  carregarDashboard();
+</script>
+{% endblock %}
