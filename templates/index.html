@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <link rel="icon" type="x-icon" href="{{ url_for('static', filename='favicon.ico') }}" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Reference — E-Commerce &amp; ERP</title>
+  <style>
+    :root {
+      --bg: #0b0d13;
+      --bg-sidebar: #0e1118;
+      --bg-panel: #131722;
+      --bg-code: #0a0d14;
+      --bg-input: #0e121b;
+      --bg-hover: rgba(124, 58, 237, 0.14);
+      --border: #232838;
+      --text: #e2e8f0;
+      --text-muted: #8b95a8;
+      --accent: #7c3aed;
+      --accent-soft: #a78bfa;
+      --get: #22c55e;
+      --get-bg: rgba(34, 197, 94, 0.15);
+      --post: #f59e0b;
+      --post-bg: rgba(245, 158, 11, 0.15);
+      --put: #3b82f6;
+      --put-bg: rgba(59, 130, 246, 0.15);
+      --del: #ef4444;
+      --del-bg: rgba(239, 68, 68, 0.15);
+      --err: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* Scrollbars minimalistas escuras */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: #2c3347 transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+      background-color: #2c3347;
+      border-radius: 999px;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: #475569;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 54px;
+      background: #111420;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 60;
+      gap: 10px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .logo-icon { flex-shrink: 0; }
+    .logo-text { font-weight: 800; font-size: 16px; color: #fff; white-space: nowrap; }
+    .version-pill {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: rgba(124, 58, 237, 0.2); color: var(--accent-soft); border: 1px solid rgba(124, 58, 237, 0.35);
+      flex-shrink: 0;
+    }
+    .token-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .token-bar label { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    .token-bar input {
+      width: 240px; max-width: 100%; background: var(--bg-code); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 6px 10px; font-size: 12px; font-family: "JetBrains Mono", Consolas, monospace; outline: none;
+    }
+    .token-bar input:focus { border-color: var(--accent); }
+
+    .dash-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .dash-link:hover { background: #6d28d9; }
+
+    /* Cabeçalho exclusivo do menu mobile */
+    .sidebar-mobile-header {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sidebar-dash-link {
+      width: 100%;
+      justify-content: center;
+      padding: 8px 12px;
+    }
+
+    /* Botão menu mobile */
+    .menu-toggle {
+      display: none;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: #fff;
+      border-radius: 6px;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .menu-toggle:hover { border-color: var(--accent-soft); }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 54px 0 0 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 45;
+    }
+    .sidebar-backdrop.open { display: block; }
+
+    /* 3-column Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr) 480px;
+      margin-top: 54px;
+      min-height: calc(100vh - 54px);
+    }
+
+    /* Sidebar */
+    aside.sidebar {
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px 14px 40px 18px;
+      position: sticky; top: 54px; height: calc(100vh - 54px); overflow-y: auto;
+    }
+    .filter-box {
+      width: 100%; background: var(--bg-code); border: 1px solid var(--border); color: var(--text);
+      border-radius: 7px; padding: 8px 10px; font-size: 13px; margin-bottom: 18px; outline: none;
+    }
+    .filter-box:focus { border-color: var(--accent); }
+    .nav-group { margin-bottom: 18px; }
+    .nav-group-title {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--text-muted); padding: 0 8px 6px;
+    }
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      width: 100%; text-align: left; background: transparent; border: none; color: var(--text);
+      font-size: 13px; padding: 7px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .nav-item:hover { background: rgba(255, 255, 255, 0.05); }
+    .nav-item.active { background: var(--bg-hover); color: #fff; font-weight: 600; }
+
+    .badge {
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 9.5px; font-weight: 700;
+      padding: 2px 6px; border-radius: 4px; flex-shrink: 0;
+    }
+    .b-get    { color: var(--get);  background: var(--get-bg); }
+    .b-post   { color: var(--post); background: var(--post-bg); }
+    .b-put    { color: var(--put);  background: var(--put-bg); }
+    .b-delete { color: var(--del);  background: var(--del-bg); }
+
+    /* Center Content */
+    main.docs { padding: 32px 36px 80px; min-width: 0; }
+    .crumb { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 8px; }
+    .doc-title { font-size: 28px; font-weight: 700; color: #fff; margin-bottom: 12px; word-break: break-word; }
+    .endpoint-url-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;
+      padding: 10px 14px; background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 8px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px;
+    }
+    .endpoint-url-bar .full-url { color: #cbd5e1; word-break: break-all; }
+    .doc-desc { color: #cbd5e1; font-size: 14px; margin-bottom: 20px; }
+    .doc-desc code, .info-box code {
+      background: var(--bg-panel); border: 1px solid var(--border); padding: 1px 5px;
+      border-radius: 4px; font-size: 12px; color: var(--accent-soft); font-family: "JetBrains Mono", Consolas, monospace;
+      word-break: break-word;
+    }
+    .info-box {
+      background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.3);
+      border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #ddd6fe; margin-bottom: 16px;
+      line-height: 1.55;
+    }
+    .section-title { font-size: 13px; font-weight: 700; color: #fff; margin: 22px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .params-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .param-row { padding: 13px 16px; border-bottom: 1px solid var(--border); }
+    .param-row:last-child { border-bottom: none; }
+    .param-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; flex-wrap: wrap; }
+    .param-name { font-weight: 700; color: #fff; }
+    .param-type { color: var(--text-muted); font-size: 11px; }
+    .param-req  { color: #f87171; font-size: 10.5px; font-weight: 700; text-transform: uppercase; }
+    .param-desc { font-size: 12.5px; color: var(--text-muted); margin-bottom: 8px; }
+
+    .p-input, .p-select {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: #f1f5f9;
+      border-radius: 6px; padding: 7px 10px; font-size: 12.5px; font-family: "JetBrains Mono", Consolas, monospace; outline: none;
+    }
+    .p-input:focus, .p-select:focus { border-color: var(--accent); }
+
+    .chk-group { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+    .chk-pill {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--bg-input);
+      border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 12.5px;
+      cursor: pointer; user-select: none;
+    }
+    .chk-pill input { accent-color: var(--accent); cursor: pointer; }
+    .chk-pill.checked { border-color: var(--accent); background: rgba(124, 58, 237, 0.14); color: #fff; }
+
+    .nested-box {
+      margin-top: 10px; margin-left: 14px; padding: 12px;
+      border-left: 2px solid var(--accent); background: rgba(10, 13, 20, 0.65); border-radius: 0 6px 6px 0;
+    }
+    .nested-item {
+      border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
+      margin-bottom: 10px; background: var(--bg-panel);
+    }
+    .nested-item-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-size: 11.5px; font-weight: 700; color: var(--accent-soft);
+    }
+    .nested-attrs {
+      margin-top: 8px; margin-left: 12px; padding-left: 12px; border-left: 2px solid #334155;
+    }
+    .btn-small {
+      background: rgba(124, 58, 237, 0.18); color: #ddd6fe; border: 1px solid rgba(124, 58, 237, 0.45);
+      border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-small:hover { background: rgba(124, 58, 237, 0.3); }
+    .btn-remove {
+      background: transparent; color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 4px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+    }
+    .btn-remove:hover { background: rgba(239, 68, 68, 0.15); }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .field-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; font-family: monospace; display: block; }
+
+    /* Right Playground */
+    aside.playground {
+      background: #0c0f16; border-left: 1px solid var(--border); padding: 20px 18px 40px;
+      position: sticky; top: 54px; height: calc(100vh - 54px); overflow-y: auto;
+    }
+    .pg-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 8px; }
+    .lang-tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 16px; }
+    .lang-btn {
+      background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-muted);
+      border-radius: 6px; padding: 7px 4px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .lang-btn:hover { color: #fff; border-color: #475569; }
+    .lang-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .code-panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 18px; }
+    .code-panel-header {
+      display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 8px; flex-wrap: wrap;
+      border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--text-muted);
+    }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .copy-btn {
+      background: var(--bg-code); color: var(--text-muted); border: 1px solid var(--border);
+      border-radius: 4px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    .copy-btn:hover { color: #fff; border-color: var(--accent-soft); }
+
+    .run-btn {
+      background: var(--accent); color: #fff; border: 1px solid var(--accent);
+      border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .run-btn:hover { background: #6d28d9; border-color: #6d28d9; }
+    .run-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .live-badge {
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px;
+      padding: 2px 7px; border-radius: 4px; text-transform: none; letter-spacing: 0;
+    }
+    .live-ok  { background: var(--get-bg); color: var(--get); border: 1px solid rgba(34, 197, 94, 0.3); }
+    .live-err { background: var(--del-bg); color: var(--del); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    pre.code-box {
+      background: var(--bg-code); padding: 14px; overflow-x: auto;
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.55; color: #cbd5e1; max-height: 380px;
+    }
+
+    /* Syntax highlight colors */
+    .hl-kw   { color: #c084fc; font-weight: 600; }
+    .hl-key  { color: #7dd3fc; }
+    .hl-str  { color: #86efac; }
+    .hl-num  { color: #fbbf24; }
+    .hl-flag { color: #f472b6; }
+    .hl-cmt  { color: #64748b; font-style: italic; }
+
+    .resp-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .resp-btn {
+      background: var(--bg-code); border: 1px solid var(--border); color: var(--text-muted);
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; padding: 4px 8px;
+      border-radius: 5px; cursor: pointer; display: flex; align-items: center; gap: 5px;
+    }
+    .resp-btn.active { border-color: var(--accent-soft); color: #fff; background: rgba(124, 58, 237, 0.16); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .dot-ok  { background: var(--get); }
+    .dot-err { background: var(--err); }
+
+    /* Tablet */
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 240px minmax(0, 1fr); }
+      aside.playground { position: static; height: auto; grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--border); }
+    }
+
+    /* Mobile */
+    @media (max-width: 760px) {
+      .topbar { padding: 0 12px; gap: 10px; }
+      .topbar-left { gap: 8px; flex-shrink: 0; }
+      .topbar .logo-text,
+      .topbar .version-pill,
+      .topbar .dash-link,
+      .token-bar label { display: none; }
+      .menu-toggle { display: inline-flex; }
+
+      .token-bar {
+        flex: 1;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .token-bar input {
+        width: 100%;
+        min-width: 0;
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+
+      .sidebar-mobile-header { display: flex; }
+
+      .layout { grid-template-columns: 1fr; }
+
+      aside.sidebar {
+        position: fixed;
+        top: 54px;
+        left: 0;
+        bottom: 0;
+        width: 280px;
+        max-width: 85vw;
+        height: calc(100vh - 54px);
+        z-index: 50;
+        transform: translateX(-100%);
+        transition: transform 0.22s ease;
+        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.55);
+      }
+      aside.sidebar.open { transform: translateX(0); }
+
+      main.docs { padding: 20px 16px 32px; }
+      .doc-title { font-size: 22px; }
+      .field-grid { grid-template-columns: 1fr; }
+      .nested-box { margin-left: 6px; padding: 10px; }
+      .nested-attrs { margin-left: 6px; padding-left: 8px; }
+
+      aside.playground { padding: 16px 14px 36px; }
+      .lang-tabs { grid-template-columns: repeat(3, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="menu-toggle" id="menuToggleBtn" aria-label="Abrir menu de endpoints">☰</button>
+      <img src="{{ url_for('static', filename='favicon.ico') }}" width="28" height="28" alt="Logo" class="logo-icon" />
+      <span class="logo-text">ERP-API Docs</span>
+      <span class="version-pill">v1.0</span>
+    </div>
+    <div class="token-bar">
+      <a href="/dashboard" class="dash-link">Dashboard →</a>
+      <label for="tokenInput">Bearer Token</label>
+      <input id="tokenInput" type="text" placeholder="Cole seu token JWT..." value="SEU_TOKEN_JWT_AQUI" />
+    </div>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-mobile-header">
+        <div class="sidebar-brand">
+          <img src="{{ url_for('static', filename='favicon.ico') }}" width="26" height="26" alt="Logo" class="logo-icon" />
+          <span class="logo-text">ERP-API Docs</span>
+          <span class="version-pill">v1.0</span>
+        </div>
+        <a href="/dashboard" class="dash-link sidebar-dash-link">Ir para o Dashboard →</a>
+      </div>
+      <input id="filterInput" class="filter-box" type="text" placeholder="Filtrar endpoints..." />
+      <div id="sidebarNav"></div>
+    </aside>
+
+    <main class="docs" id="docContent"></main>
+
+    <aside class="playground">
+      <div class="pg-label">Linguagem</div>
+      <div class="lang-tabs" id="langTabs">
+        <button class="lang-btn active" data-lang="bash">Bash</button>
+        <button class="lang-btn" data-lang="cmd">CMD</button>
+        <button class="lang-btn" data-lang="powershell">PS1</button>
+        <button class="lang-btn" data-lang="python">Python</button>
+        <button class="lang-btn" data-lang="js">JS</button>
+        <button class="lang-btn" data-lang="php">PHP</button>
+      </div>
+
+      <div class="code-panel">
+        <div class="code-panel-header">
+          <span>Request</span>
+          <div class="header-actions">
+            <button class="run-btn" id="runReqBtn" title="Executar requisição real na API">▶ Fazer requisição</button>
+            <button class="copy-btn" id="copyReqBtn">Copiar</button>
+          </div>
+        </div>
+        <pre class="code-box" id="reqCode"></pre>
+      </div>
+
+      <div class="code-panel">
+        <div class="code-panel-header">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>Response</span>
+            <span id="liveStatusBadge"></span>
+          </div>
+          <button class="copy-btn" id="copyRespBtn">Copiar</button>
+        </div>
+        <div class="resp-tabs" id="respTabs"></div>
+        <pre class="code-box" id="respCode"></pre>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const BASE_URL = window.location.origin;
+
+    const state = {
+      login: { usuario: "user", senha: "user" },
+      "catalogo-sku": { sku: "CODIGO_SKU" },
+      "produtos-create": {
+        nome_produto: "Camiseta Preta",
+        sku: "CAM-002",
+        preco: 89.9,
+        tem_variacoes: [],
+        variacoes: [{ sku_variacao: "CAM-002-VAR1", atributos: { cor: "Preto", tamanho: "M" } }]
+      },
+      "produtos-update": {
+        sku_atual: "CODIGO_SKU",
+        nome_produto: "Camiseta Preta Premium",
+        sku: "CAM-002",
+        preco: 109.9,
+        tem_variacoes: [],
+        variacoes: [{ sku_variacao: "CAM-002-VAR1", atributos: { cor: "Preto", tamanho: "M" } }]
+      },
+      "produtos-delete": { sku: "CODIGO_SKU" },
+      "variacoes-delete": { sku_variacao: "SKU_VARIACAO" },
+      "estoque-pai": { sku_pai: "CODIGO_SKU" },
+      "estoque-var": { sku_variacao: "SKU_VARIACAO" },
+      "estoque-historico": { sku_variacao: "", tipo: "" },
+      "estoque-update": {
+        itens: [
+          { sku_variacao: "CAM-001-U", estoque: 15, motivo: "Reposição de estoque" },
+          { sku_variacao: "CAM-002-PM", estoque: 10, motivo: "" }
+        ]
+      },
+      "clientes-id": { id_cliente: "ID_CLIENTE" },
+      "clientes-create": {
+        nome: "Nome do Cliente",
+        email: "usuario@email.com",
+        cpf_cnpj: "52998224725",
+        telefone: "5547999999999"
+      },
+      "clientes-update": {
+        id_cliente: "ID_CLIENTE",
+        email: "novo@email.com",
+        telefone: "5547988887777"
+      },
+      "clientes-delete": { id_cliente: "ID_CLIENTE" },
+      "pedidos-get": { id_pedido: "ID_PEDIDO" },
+      "pedidos-itens": { id_pedido: "ID_PEDIDO" },
+      "pedidos-create": {
+        tipo_cliente: "id_cliente",
+        valor_cliente: "1",
+        itens: [{ sku_variacao: "CAM-002-PM", quantidade: 2 }]
+      },
+      "pedidos-status": {
+        id_pedido: "ID_PEDIDO",
+        status: "pago",
+        comentario: "Pagamento aprovado via PIX"
+      }
+    };
+
+    const ENDPOINTS = [
+      { id: "intro", group: "API Gateway", title: "Introdução", isIntro: true,
+        desc: "A API E-Commerce & ERP foi desenvolvida em Flask sobre Oracle Autonomous Database 26ai. Todas as requisições e respostas utilizam JSON (UTF-8), com autenticação JWT (Bearer), validação dupla (Backend + Oracle) e snapshots em pedidos para preservar o histórico mesmo após exclusão de clientes, produtos ou variações.",
+        info: `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+            <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
+              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Rate Limit (HTTP 429)</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><strong>60 req/min</strong> por IP<br><strong>300 req/min</strong> global (API inteira)</div>
+            </div>
+            <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
+              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Autenticação</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><strong>Bearer JWT</strong> (HS256)<br>Expiração em <strong>2 horas</strong></div>
+            </div>
+            <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
+              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">SKUs &amp; URL Encoding</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><em>Case-insensitive</em> (salvos em maiúsculas)<br>Use <code>%20</code> para espaços na URL</div>
+            </div>
+          </div>
+          <strong>LGPD &amp; Dados Sensíveis (Conta Demo):</strong> com o token <code>role: "demo"</code> (usuário <code>user</code> / senha <code>user</code>), campos sensíveis como <code>email</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code> são omitidos das respostas. Requisições <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e <code>POST</code> é limitado a 10/hora por IP.<br><br>
+          <strong>Painel interativo:</strong> altere os campos no centro ou cole seu <strong>Bearer Token</strong> no topo. No mobile, toque em <strong>☰</strong> para navegar entre os endpoints.
+        `,
+        responses: [
+          { code: "200", label: "200 - Online", ok: true, body: { status: "online", base_url: BASE_URL, auth: "Bearer JWT (2h)", rate_limit_ip: "60 req/min", rate_limit_global: "300 req/min" } },
+          { code: "429", label: "429 - Rate Limit", ok: false, body: { erro: "Limite de requisições excedido (60/min por IP). Tente novamente em 42s." } }
+        ]
+      },
+      { id: "health", group: "API Gateway", title: "Health-check", method: "GET", pathTemplate: "/api/health", auth: false,
+        desc: "Endpoint público (sem rate limit) que valida se a API está online e se o Oracle está respondendo (<code>SELECT 1 FROM DUAL</code>).",
+        responses: [
+          { code: "200", label: "200 - Online", ok: true, body: { status: "online", db: 1 } },
+          { code: "500", label: "500 - Erro DB", ok: false, body: { status: "erro", detalhe: "Erro de conexão com o banco." } }
+        ]
+      },
+      { id: "login", group: "API Gateway", title: "Autenticação (JWT)", method: "POST", pathTemplate: "/api/login", auth: false,
+        desc: "Gera um token Bearer válido por 2 horas para enviar no header <code>Authorization: Bearer &lt;token&gt;</code>. Possui proteção contra força bruta (bloqueia o IP por 15 min após <strong>5 tentativas falhas</strong>). Ao executar pelo botão <strong>▶ Fazer requisição</strong>, o token retornado é salvo automaticamente no topo.",
+        info: "<strong>Conta pública de teste (demo):</strong> usuário <code>user</code> e senha <code>user</code> — permite leitura (<code>GET</code>) e até <strong>10 requisições <code>POST</code>/hora por IP</strong>. Por segurança e conformidade com a <strong>LGPD</strong>, <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e dados pessoais/sensíveis (<code>email</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code>) não são expostos.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: { token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", tipo: "Bearer", role: "demo", expira_em: "2h" } },
+          { code: "401", label: "401 - Inválido", ok: false, body: { erro: "Credenciais inválidas. Tentativas restantes antes do bloqueio: 4." } },
+          { code: "429", label: "429 - Bloqueado", ok: false, body: { erro: "Muitas tentativas de login falhas. IP bloqueado temporariamente. Tente novamente em 900s." } }
+        ]
+      },
+      { id: "catalogo-list", group: "Catalog Service", title: "Listar catálogo", method: "GET", pathTemplate: "/api/catalogo", auth: true,
+        desc: "Retorna todos os produtos agrupados com suas variações, atributos e saldo de estoque atual.",
+        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 1, nome_produto: "Camiseta Preta", preco: 89.9, sku: "CAM-002", tem_variacoes: ["cor", "tamanho"], variacoes: [{ id_variacao: 2, sku_variacao: "CAM-002-PM", atributos: { cor: "Preto", tamanho: "M" }, estoque: 10 }] }] }]
+      },
+      { id: "catalogo-sku", group: "Catalog Service", title: "Buscar produto por SKU", method: "GET", pathTemplate: "/api/catalogo/{sku}", auth: true,
+        desc: "Busca um produto específico pelo SKU pai. A API e o banco funcionam em modo <em>case-insensitive</em> (salvos sempre em maiúsculas: <code>CAMISA-002</code> = <code>camisa-002</code>).",
+        info: "SKUs aceitam espaços. Em chamadas via URL fora do navegador (ex: cURL ou integrações), use <strong>Percent-encoding</strong> substituindo espaços por <code>%20</code> (ex: <code>CAMISA%20MARROM</code> = <code>CAMISA MARROM</code>). Pela interface desta doc, o navegador converte automaticamente.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: { id_produto: 1, nome_produto: "Camiseta Preta", preco: 89.9, sku: "CAM-002", tem_variacoes: ["cor", "tamanho"], variacoes: [] } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+        ]
+      },
+      { id: "produtos-create", group: "Catalog Service", title: "Criar produto", method: "POST", pathTemplate: "/api/produtos", auth: true,
+        desc: "Cadastra um produto simples ou com variações. Sem variações no payload, o <strong>próprio backend</strong> cria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único) — e o Oracle mantém uma trigger equivalente como garantia caso alguém insira direto no banco.",
+        info: "Se o produto possuir variações, marque os atributos desejados em <strong>tem_variacoes</strong> (<code>cor</code> e/ou <code>tamanho</code>); ao selecionar ao menos um, <strong>variacoes</strong> se torna obrigatório. Para adicionar novos atributos (ex: estampa), é necessário cadastrá-los antes na tabela <code>ATRIBUTO</code>. Caso seja um produto simples, envie apenas <strong>nome_produto</strong>, <strong>sku</strong> e <strong>preco</strong>.",
+        responses: [
+          { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Produto criado com variação padrão (Tamanho: Único).", id_produto: 2, sku: "CAM-002", qtd_variacoes: 1 } },
+          { code: "409", label: "409 - Conflito SKU", ok: false, body: { erro: "Conflito de SKU: já existe um produto ou variação com este SKU." } }
+        ]
+      },
+      { id: "produtos-update", group: "Catalog Service", title: "Atualizar produto", method: "PUT", pathTemplate: "/api/produtos/{sku_atual}", auth: true,
+        desc: "Atualiza os dados base do produto e, se enviado <code>tem_variacoes</code> + <code>variacoes</code>, faz upsert preservando <code>id_variacao</code>. Não altera estoque.",
+        info: "No path <code>{sku_atual}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador. Ao enviar <strong>tem_variacoes</strong> + <strong>variacoes</strong>, reenvie todas as variações existentes junto com as novas — variações omitidas serão removidas, mas o histórico de pedidos permanece preservado via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
+        responses: [
+          { code: "200", label: "200 - Atualizado", ok: true, body: { mensagem: "Produto atualizado com sucesso!", id_produto: 2, sku: "CAM-002" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+        ]
+      },
+      { id: "produtos-delete", group: "Catalog Service", title: "Excluir produto", method: "DELETE", pathTemplate: "/api/produtos/{sku}", auth: true,
+        desc: "Exclui o produto pai e todas as suas dependências (variações, atributos e vínculos) pelo backend. <strong>Validação dupla no banco:</strong> mesmo se um <code>DELETE FROM PRODUTO</code> for feito direto no SQL, as FKs com <code>ON DELETE CASCADE</code> e a trigger de contexto removem todas as variações e atributos sem recriar <code>SKU-U</code>. Pedidos antigos permanecem intactos via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
+        info: "No path <code>{sku}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        responses: [
+          { code: "200", label: "200 - Excluído", ok: true, body: { mensagem: "Produto excluído com sucesso! Histórico de pedidos preservado via snapshot.", sku: "CAM-002", nome_produto: "Camiseta Preta" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+        ]
+      },
+      { id: "variacoes-delete", group: "Catalog Service", title: "Excluir variação", method: "DELETE", pathTemplate: "/api/variacoes/{sku_variacao}", auth: true,
+        desc: "Exclui uma variação específica pelo <code>sku_variacao</code>, limpa atributos órfãos e preserva o histórico de pedidos via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>). Caso seja a última variação do produto, o <strong>backend</strong> recria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único).",
+        info: "<strong>Validação dupla:</strong> a mesma regra existe no Oracle via Compound Trigger — mesmo se a última variação for apagada direto no SQL, o banco recria <code>SKU-U</code> automaticamente. No path <code>{sku_variacao}</code>, use <strong>Percent-encoding</strong> (<code>%20</code>) para espaços fora do navegador.",
+        responses: [
+          { code: "200", label: "200 - Excluída", ok: true, body: { mensagem: "Variação excluída com sucesso! Histórico de pedidos preservado via snapshot.", sku_pai: "CAM-002", sku_variacao: "CAM-002-PM", variacao_padrao_criada: false } },
+          { code: "404", label: "404 - Não encontrada", ok: false, body: { erro: "Variação 'CAM-002-PM' não encontrada." } }
+        ]
+      },
+      { id: "estoque-all", group: "Stock Service", title: "Listar estoque", method: "GET", pathTemplate: "/api/estoque", auth: true,
+        desc: "Retorna o saldo de todas as variações isolado dos dados descritivos do catálogo.",
+        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 1, sku_pai: "CAM-001", id_variacao: 1, sku_variacao: "CAM-001-U", estoque: 15 }] }]
+      },
+      { id: "estoque-pai", group: "Stock Service", title: "Estoque por SKU pai", method: "GET", pathTemplate: "/api/estoque/produto/{sku_pai}", auth: true,
+        desc: "Consulta o estoque de todas as variações vinculadas a um SKU pai.",
+        info: "No path <code>{sku_pai}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 2, sku_pai: "CAM-002", id_variacao: 2, sku_variacao: "CAM-002-PM", estoque: 10 }] },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Nenhuma variação encontrada para o SKU pai." } }
+        ]
+      },
+      { id: "estoque-var", group: "Stock Service", title: "Estoque por variação", method: "GET", pathTemplate: "/api/estoque/variacao/{sku_variacao}", auth: true,
+        desc: "Consulta pontual do saldo de uma variação específica.",
+        info: "No path <code>{sku_variacao}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: { id_produto: 2, sku_pai: "CAM-002", id_variacao: 2, sku_variacao: "CAM-002-PM", estoque: 10 } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Variação não encontrada." } }
+        ]
+      },
+      { id: "estoque-historico", group: "Stock Service", title: "Histórico de movimentações", method: "GET", pathTemplate: "/api/estoque/historico", auth: true,
+        desc: "Retorna até as <strong>200 movimentações mais recentes</strong> da tabela imutável <code>MOVIMENTACAO_ESTOQUE</code> (somente <code>SELECT</code> e <code>INSERT</code> para a aplicação). Toda alteração feita via <code>POST /api/estoque</code> ou baixa em <code>POST /api/pedidos</code> grava automaticamente pelo backend: <code>id_variacao</code>, <code>sku_variacao</code>, <code>estoque_anterior</code>, <code>estoque_novo</code>, <code>diferenca</code>, <code>tipo</code> (<code>AJUSTE_MANUAL</code> ou <code>VENDA_PEDIDO</code>), <code>usuario</code> (do JWT), <code>ip_origem</code>, <code>motivo</code> e <code>dt_movimentacao</code>.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>usuario</code> e <code>ip_origem</code> são omitidos da resposta.<br><strong>Filtros opcionais (Query Params):</strong> <code>sku_variacao</code> (use <code>%20</code> para espaços fora do navegador) e/ou <code>tipo</code>.",
+        responses: [
+          {
+            code: "200",
+            label: "200 - Admin",
+            ok: true,
+            body: [
+              {
+                id_movimentacao: 12,
+                id_variacao: 2,
+                sku_variacao: "CAM-002-PM",
+                estoque_anterior: 10,
+                estoque_novo: 8,
+                diferenca: -2,
+                tipo: "VENDA_PEDIDO",
+                usuario: "admin",
+                ip_origem: "127.0.0.1",
+                motivo: "Baixa automática pelo pedido #1",
+                dt_movimentacao: "Thu, 17 Dec 2026 23:40:12 GMT"
+              }
+            ]
+          },
+          {
+            code: "200-demo",
+            label: "200 - Demo (LGPD)",
+            ok: true,
+            body: [
+              {
+                id_movimentacao: 12,
+                id_variacao: 2,
+                sku_variacao: "CAM-002-PM",
+                estoque_anterior: 10,
+                estoque_novo: 8,
+                diferenca: -2,
+                tipo: "VENDA_PEDIDO",
+                motivo: "Baixa automática pelo pedido #1",
+                dt_movimentacao: "Thu, 17 Dec 2026 23:40:12 GMT"
+              }
+            ]
+          }
+        ]
+      },
+      { id: "estoque-update", group: "Stock Service", title: "Atualizar estoque em lote", method: "POST", pathTemplate: "/api/estoque", auth: true,
+        desc: "Atualiza múltiplas variações em transação atômica e grava log automático em <code>MOVIMENTACAO_ESTOQUE</code> (<code>AJUSTE_MANUAL</code> com <code>usuario</code> do JWT e <code>ip_origem</code>). <strong>Se algum SKU não existir, faz rollback completo</strong> e nenhum estoque do lote é alterado.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: { mensagem: "Estoque atualizado com sucesso!", qtd_atualizados: 2, itens: [{ sku_variacao: "CAM-001-U", estoque_anterior: 10, estoque: 15 }, { sku_variacao: "CAM-002-PM", estoque_anterior: 8, estoque: 10 }] } },
+          { code: "404", label: "404 - Rollback", ok: false, body: { erro: "Variação não encontrada. Nenhuma atualização foi aplicada." } }
+        ]
+      },
+      { id: "clientes-list", group: "Customer Service", title: "Listar clientes", method: "GET", pathTemplate: "/api/clientes", auth: true,
+        desc: "Retorna todos os clientes cadastrados ordenados por <code>id_cliente</code>.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, apenas <code>id_cliente</code> e <code>nome</code> são retornados — <code>email</code>, <code>cpf_cnpj</code> e <code>telefone</code> são ocultados.",
+        responses: [
+          { code: "200", label: "200 - Admin", ok: true, body: [{ id_cliente: 1, nome: "Nome do Cliente", email: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999" }] },
+          { code: "200-demo", label: "200 - Demo (LGPD)", ok: true, body: [{ id_cliente: 1, nome: "Nome do Cliente" }] }
+        ]
+      },
+      { id: "clientes-id", group: "Customer Service", title: "Buscar cliente por ID", method: "GET", pathTemplate: "/api/clientes/{id_cliente}", auth: true,
+        desc: "Consulta os dados de um cliente pelo seu ID numérico.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, apenas <code>id_cliente</code> e <code>nome</code> são retornados.",
+        responses: [
+          { code: "200", label: "200 - Admin", ok: true, body: { id_cliente: 1, nome: "Nome do Cliente", email: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente não encontrado." } }
+        ]
+      },
+      { id: "clientes-create", group: "Customer Service", title: "Cadastrar cliente", method: "POST", pathTemplate: "/api/clientes", auth: true,
+        desc: "Validação dupla (API + Oracle) para e-mail (salvo em minúsculas), telefone BR (DDI <code>55</code> + DDD + número) e dígito verificador (Módulo 11) de CPF/CNPJ.",
+        responses: [
+          { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Cliente criado com sucesso!", id_cliente: 1, nome: "Nome do Cliente", email: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999" } },
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "CPF inválido." } },
+          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe um cliente com este email, cpf_cnpj ou telefone." } }
+        ]
+      },
+      { id: "clientes-update", group: "Customer Service", title: "Atualizar cliente", method: "PUT", pathTemplate: "/api/clientes/{id_cliente}", auth: true,
+        desc: "Atualiza o <code>email</code> e/ou <code>telefone</code> de um cliente pelo ID, mantendo as validações de formato e unicidade.",
+        responses: [
+          { code: "200", label: "200 - Atualizado", ok: true, body: { mensagem: "Cliente atualizado com sucesso!", id_cliente: 1, nome: "Nome do Cliente", email: "novo@email.com", cpf_cnpj: "52998224725", telefone: "5547988887777" } },
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "Campo 'email' inválido. Ex: usuario@email.com" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente #1 não encontrado." } },
+          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe outro cliente usando este email ou telefone." } }
+        ]
+      },
+      { id: "clientes-delete", group: "Customer Service", title: "Excluir cliente", method: "DELETE", pathTemplate: "/api/clientes/{id_cliente}", auth: true,
+        desc: "Exclui o cliente pelo ID. <strong>Pedidos não são afetados nem excluídos:</strong> os dados do cliente ficam salvos como snapshot no próprio registro de <code>PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
+        responses: [
+          { code: "200", label: "200 - Excluído", ok: true, body: { mensagem: "Cliente excluído com sucesso! Histórico de pedidos preservado via snapshot.", id_cliente: 1, nome: "Nome do Cliente" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente não encontrado." } }
+        ]
+      },
+      { id: "pedidos-list", group: "Sales Service", title: "Listar pedidos", method: "GET", pathTemplate: "/api/pedidos", auth: true,
+        desc: "Consulta a view <code>VW_PEDIDOS_RESUMO</code> com dados do cliente (snapshot gravado no próprio pedido), total de itens, valor total e último status.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos da resposta.",
+        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", qtd_total_itens: 2, valor_total: 179.8, status_atual: "Pago" }] }]
+      },
+      { id: "pedidos-get", group: "Sales Service", title: "Buscar pedido completo", method: "GET", pathTemplate: "/api/pedidos/{id_pedido}", auth: true,
+        desc: "Retorna o pedido completo: dados do cliente (snapshot), valor total, status atual, lista de <code>itens</code> (snapshot) e todo o <code>historico</code> de status.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos.",
+        responses: [
+          { code: "200", label: "200 - Sucesso", ok: true, body: { id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", valor_total: 179.8, status_atual: "Pago", itens: [{ sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }], historico: [{ status: "Pendente", comentario: "Pedido criado via API." }, { status: "Pago", comentario: "Pagamento aprovado via PIX" }] } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido não encontrado." } }
+        ]
+      },
+      { id: "pedidos-itens", group: "Sales Service", title: "Itens do pedido", method: "GET", pathTemplate: "/api/pedidos/{id_pedido}/itens", auth: true,
+        desc: "Consulta a view <code>VW_PEDIDO_ITENS</code> com os itens e preços unitários congelados no momento da compra.",
+        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_pedido: 1, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }] }]
+      },
+      { id: "pedidos-create", group: "Sales Service", title: "Criar pedido", method: "POST", pathTemplate: "/api/pedidos", auth: true,
+        desc: "É obrigatório identificar o cliente (por <code>id_cliente</code>, <code>cpf_cnpj</code> ou <code>email_cliente</code>). Grava o <strong>snapshot de cliente e itens dentro do próprio pedido</strong> (impedindo perda ou exclusão do pedido se o cliente, produto ou variação for deletado posteriormente), trava saldo com <code>FOR UPDATE</code>, baixa estoque, registra a movimentação em <code>MOVIMENTACAO_ESTOQUE</code> (<code>VENDA_PEDIDO</code>) e grava o status inicial <code>pendente</code>.",
+        info: "<strong>LGPD (modo demo):</strong> no retorno de criação, <code>email_cliente</code> é omitido quando autenticado com token <code>demo</code>.",
+        responses: [
+          { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Pedido criado com sucesso!", id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", status_atual: "Pendente", valor_total: 179.8 } },
+          { code: "409", label: "409 - Sem estoque", ok: false, body: { erro: "Estoque insuficiente." } }
+        ]
+      },
+      { id: "pedidos-status", group: "Sales Service", title: "Atualizar status", method: "POST", pathTemplate: "/api/pedidos/{id_pedido}/status", auth: true,
+        desc: "Insere uma nova linha no <code>HISTORICO</code> preservando toda a auditoria de status.",
+        responses: [
+          { code: "201", label: "201 - Atualizado", ok: true, body: { mensagem: "Status do pedido atualizado com sucesso!", id_pedido: 1, status_atual: "Pago", comentario: "Pagamento aprovado via PIX" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido não encontrado." } }
+        ]
+      }
+    ];
+
+    let activeId = "intro";
+    let activeLang = "bash";
+    let activeRespIdx = 0;
+
+    function closeMobileMenu() {
+      document.getElementById("sidebar").classList.remove("open");
+      document.getElementById("sidebarBackdrop").classList.remove("open");
+    }
+
+    document.getElementById("menuToggleBtn").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.toggle("open");
+      document.getElementById("sidebarBackdrop").classList.toggle("open");
+    });
+    document.getElementById("sidebarBackdrop").addEventListener("click", closeMobileMenu);
+
+    function highlightCode(code) {
+      const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const pattern = /(#.*$)|("(?:\\.|[^"\\])*")(\s*:)?|\b(curl\.exe|curl|import|from|const|await|fetch|console\.log|print|echo|curl_init|curl_setopt_array|curl_exec|curl_close)\b|(\s--?[a-zA-Z-]+)(?=\s)|:\s*(-?\d+(?:\.\d+)?)/gm;
+
+      let result = "";
+      let lastIndex = 0;
+
+      for (const m of code.matchAll(pattern)) {
+        result += esc(code.slice(lastIndex, m.index));
+        if (m[1]) {
+          result += `<span class="hl-cmt">${esc(m[1])}</span>`;
+        } else if (m[2] && m[3]) {
+          result += `<span class="hl-key">${esc(m[2])}</span>${esc(m[3])}`;
+        } else if (m[2]) {
+          result += `<span class="hl-str">${esc(m[2])}</span>`;
+        } else if (m[4]) {
+          result += `<span class="hl-kw">${esc(m[4])}</span>`;
+        } else if (m[5]) {
+          result += `<span class="hl-flag">${esc(m[5])}</span>`;
+        } else if (m[6]) {
+          result += `: <span class="hl-num">${esc(m[6])}</span>`;
+        }
+        lastIndex = m.index + m[0].length;
+      }
+
+      return result + esc(code.slice(lastIndex));
+    }
+
+    function getResolvedPath(ep, encodeParams = false) {
+      if (!ep.pathTemplate) return "";
+      let p = ep.pathTemplate;
+      const st = state[ep.id] || {};
+      p = p.replace(/\{([^}]+)\}/g, (_, key) => {
+        const val = st[key] || key.toUpperCase();
+        return encodeParams ? encodeURIComponent(val) : val;
+      });
+
+      if (ep.id === "estoque-historico") {
+        const qs = new URLSearchParams();
+        if (st.sku_variacao && st.sku_variacao.trim()) qs.set("sku_variacao", st.sku_variacao.trim().toUpperCase());
+        if (st.tipo && st.tipo.trim()) qs.set("tipo", st.tipo.trim().toUpperCase());
+        const qStr = qs.toString();
+        if (qStr) p += `?${qStr}`;
+      }
+
+      return p;
+    }
+
+    function getRequestBody(ep) {
+      if (ep.id === "login") return { usuario: state.login.usuario, senha: state.login.senha };
+      if (ep.id === "produtos-create" || ep.id === "produtos-update") {
+        const s = state[ep.id];
+        const obj = { nome_produto: s.nome_produto, sku: s.sku, preco: Number(s.preco) || 0 };
+        if (s.tem_variacoes.length > 0) {
+          obj.tem_variacoes = [...s.tem_variacoes];
+          obj.variacoes = s.variacoes.map(v => {
+            const attrs = {};
+            s.tem_variacoes.forEach(a => attrs[a] = (v.atributos && v.atributos[a]) || "");
+            return { sku_variacao: v.sku_variacao, atributos: attrs };
+          });
+        }
+        return obj;
+      }
+      if (ep.id === "estoque-update") {
+        return state["estoque-update"].itens.map(i => {
+          const item = { sku_variacao: i.sku_variacao, estoque: Number(i.estoque) || 0 };
+          if (i.motivo && i.motivo.trim()) item.motivo = i.motivo.trim();
+          return item;
+        });
+      }
+      if (ep.id === "clientes-create") return { ...state["clientes-create"] };
+      if (ep.id === "clientes-update") {
+        const s = state["clientes-update"];
+        const obj = {};
+        if (s.email && s.email.trim()) obj.email = s.email.trim();
+        if (s.telefone && s.telefone.trim()) obj.telefone = s.telefone.trim();
+        return obj;
+      }
+      if (ep.id === "pedidos-create") {
+        const s = state["pedidos-create"];
+        const obj = {};
+        obj[s.tipo_cliente] = s.tipo_cliente === "id_cliente" ? (Number(s.valor_cliente) || 0) : s.valor_cliente;
+        obj.itens = s.itens.map(i => ({ sku_variacao: i.sku_variacao, quantidade: Number(i.quantidade) || 1 }));
+        return obj;
+      }
+      if (ep.id === "pedidos-status") {
+        const s = state["pedidos-status"];
+        const obj = { status: s.status };
+        if (s.comentario) obj.comentario = s.comentario;
+        return obj;
+      }
+      return null;
+    }
+
+    function getToken() {
+      return (document.getElementById("tokenInput").value || "SEU_TOKEN_JWT_AQUI").trim();
+    }
+
+    function generateSnippet(ep, lang) {
+      if (ep.isIntro) return `# Health-check rápido\ncurl -s ${BASE_URL}/api/health`;
+      const url = `${BASE_URL}${getResolvedPath(ep, true)}`;
+      const body = getRequestBody(ep);
+      const hasBody = body !== null;
+      const bodyPretty = hasBody ? JSON.stringify(body, null, 2) : "";
+      const bodyOneLine = hasBody ? JSON.stringify(body) : "";
+      const token = getToken();
+
+      if (lang === "bash") {
+        const lines = [`curl --request ${ep.method} \\`, `  --url "${url}" \\`];
+        if (ep.auth) lines.push(`  --header "Authorization: Bearer ${token}" \\`);
+        lines.push(`  --header "accept: application/json"${hasBody ? " \\" : ""}`);
+        if (hasBody) {
+          lines.push(`  --header "content-type: application/json" \\`);
+          lines.push(`  --data '${bodyPretty}'`);
+        }
+        return lines.join("\n");
+      }
+      if (lang === "cmd") {
+        const lines = [`curl.exe -X ${ep.method} "${url}" ^`];
+        if (ep.auth) lines.push(`  -H "Authorization: Bearer ${token}" ^`);
+        lines.push(`  -H "accept: application/json"${hasBody ? " ^" : ""}`);
+        if (hasBody) {
+          lines.push(`  -H "content-type: application/json" ^`);
+          lines.push(`  -d "${bodyOneLine.replace(/"/g, '\\"')}"`);
+        }
+        return lines.join("\n");
+      }
+      if (lang === "powershell") {
+        const prefix = hasBody ? `@'\n${bodyPretty}\n'@ | ` : "";
+        const lines = [`${prefix}curl.exe -X ${ep.method} "${url}" \``];
+        if (ep.auth) lines.push(`  -H "Authorization: Bearer ${token}" \``);
+        lines.push(`  -H "accept: application/json"${hasBody ? " `" : ""}`);
+        if (hasBody) {
+          lines.push(`  -H "content-type: application/json" \``);
+          lines.push(`  -d "@-"`);
+        }
+        return lines.join("\n");
+      }
+      if (lang === "python") {
+        const headers = { accept: "application/json" };
+        if (ep.auth) headers["Authorization"] = `Bearer ${token}`;
+        if (hasBody) headers["content-type"] = "application/json";
+        let code = `import requests\n\nurl = "${url}"\nheaders = ${JSON.stringify(headers, null, 2)}\n`;
+        if (hasBody) code += `payload = ${bodyPretty}\n\nresponse = requests.${ep.method.toLowerCase()}(url, json=payload, headers=headers)\n`;
+        else code += `\nresponse = requests.${ep.method.toLowerCase()}(url, headers=headers)\n`;
+        return code + `print(response.status_code, response.json())`;
+      }
+      if (lang === "js") {
+        const headers = { accept: "application/json" };
+        if (ep.auth) headers["Authorization"] = `Bearer ${token}`;
+        if (hasBody) headers["content-type"] = "application/json";
+        let code = `const response = await fetch("${url}", {\n  method: "${ep.method}",\n  headers: ${JSON.stringify(headers, null, 2).replace(/\n/g, "\n  ")}`;
+        if (hasBody) code += `,\n  body: JSON.stringify(${bodyPretty.replace(/\n/g, "\n  ")})`;
+        return code + `\n});\n\nconst data = await response.json();\nconsole.log(response.status, data);`;
+      }
+      if (lang === "php") {
+        const h = [`"accept: application/json"`];
+        if (ep.auth) h.push(`"Authorization: Bearer ${token}"`);
+        if (hasBody) h.push(`"content-type: application/json"`);
+        let code = `<?php\n$curl = curl_init();\n\ncurl_setopt_array($curl, [\n  CURLOPT_URL => "${url}",\n  CURLOPT_RETURNTRANSFER => true,\n  CURLOPT_CUSTOMREQUEST => "${ep.method}",\n  CURLOPT_HTTPHEADER => [\n    ${h.join(",\n    ")}\n  ],`;
+        if (hasBody) code += `\n  CURLOPT_POSTFIELDS => '${bodyPretty}',`;
+        return code + `\n]);\n\n$response = curl_exec($curl);\ncurl_close($curl);\necho $response;`;
+      }
+      return "";
+    }
+
+    async function executarRequisicao() {
+      const ep = ENDPOINTS.find(e => e.id === activeId);
+      if (!ep) return;
+
+      const btn = document.getElementById("runReqBtn");
+      const badge = document.getElementById("liveStatusBadge");
+      const respEl = document.getElementById("respCode");
+      const url = ep.isIntro ? `${BASE_URL}/api/health` : `${BASE_URL}${getResolvedPath(ep, true)}`;
+      const method = ep.isIntro ? "GET" : ep.method;
+      const body = ep.isIntro ? null : getRequestBody(ep);
+
+      const headers = { "Accept": "application/json" };
+      const token = getToken();
+      if (ep.auth && token && token !== "SEU_TOKEN_JWT_AQUI") {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      if (body !== null) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      btn.disabled = true;
+      btn.textContent = "⏳ Enviando...";
+      badge.innerHTML = "";
+
+      const t0 = performance.now();
+      try {
+        const opts = { method, headers };
+        if (body !== null) opts.body = JSON.stringify(body);
+
+        const res = await fetch(url, opts);
+        const ms = Math.round(performance.now() - t0);
+        const text = await res.text();
+
+        let pretty = text;
+        let parsed = null;
+        try {
+          parsed = JSON.parse(text);
+          pretty = JSON.stringify(parsed, null, 2);
+        } catch (_) {}
+
+        if (ep.id === "login" && res.ok && parsed && parsed.token) {
+          document.getElementById("tokenInput").value = parsed.token;
+          const reqEl = document.getElementById("reqCode");
+          const rawReq = generateSnippet(ep, activeLang);
+          reqEl.dataset.raw = rawReq;
+          reqEl.innerHTML = highlightCode(rawReq);
+        }
+
+        const okClass = res.ok ? "live-ok" : "live-err";
+        badge.innerHTML = `<span class="live-badge ${okClass}">AO VIVO · ${res.status} (${ms}ms)</span>`;
+        respEl.dataset.raw = pretty;
+        respEl.innerHTML = highlightCode(pretty);
+
+        document.querySelectorAll(".resp-btn").forEach(b => b.classList.remove("active"));
+      } catch (err) {
+        const msg = JSON.stringify({ erro: "Falha ao conectar na API.", detalhe: String(err) }, null, 2);
+        badge.innerHTML = `<span class="live-badge live-err">ERRO DE REDE</span>`;
+        respEl.dataset.raw = msg;
+        respEl.innerHTML = highlightCode(msg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "▶ Fazer requisição";
+      }
+    }
+
+    function updatePlayground(ep) {
+      const reqEl = document.getElementById("reqCode");
+      const rawReq = generateSnippet(ep, activeLang);
+      reqEl.dataset.raw = rawReq;
+      reqEl.innerHTML = highlightCode(rawReq);
+
+      const urlEl = document.getElementById("liveUrl");
+      if (urlEl) urlEl.textContent = `${BASE_URL}${getResolvedPath(ep, true)}`;
+
+      const tabs = document.getElementById("respTabs");
+      tabs.innerHTML = "";
+      ep.responses.forEach((r, idx) => {
+        const b = document.createElement("button");
+        b.className = `resp-btn${idx === activeRespIdx ? " active" : ""}`;
+        b.innerHTML = `<span class="dot ${r.ok ? "dot-ok" : "dot-err"}"></span>${r.label}`;
+        b.onclick = () => {
+          activeRespIdx = idx;
+          document.getElementById("liveStatusBadge").innerHTML = "";
+          updatePlayground(ep);
+        };
+        tabs.appendChild(b);
+      });
+
+      const currentResp = ep.responses[activeRespIdx] || ep.responses[0];
+      const respRaw = JSON.stringify(currentResp.body, null, 2);
+      const respEl = document.getElementById("respCode");
+      respEl.dataset.raw = respRaw;
+      respEl.innerHTML = highlightCode(respRaw);
+    }
+
+    function fieldRow(name, type, req, desc, inputHtml) {
+      return `<div class="param-row">
+        <div class="param-head"><span class="param-name">${name}</span><span class="param-type">${type}</span>${req ? '<span class="param-req">required</span>' : ""}</div>
+        <div class="param-desc">${desc}</div>
+        ${inputHtml}
+      </div>`;
+    }
+
+    function renderInteractiveForm(ep) {
+      const st = state[ep.id];
+      if (!st) return "";
+      let html = "";
+
+      if (ep.id === "login") {
+        html += `<div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("usuario", "string", true, "Usuário (ex: user para modo demo).", `<input class="p-input" data-bind="usuario" value="${st.usuario}">`);
+        html += fieldRow("senha", "string", true, "Senha (ex: user para modo demo).", `<input class="p-input" data-bind="senha" value="${st.senha}">`);
+        html += `</div>`;
+      }
+
+      if (["catalogo-sku", "produtos-delete", "variacoes-delete", "estoque-pai", "estoque-var", "clientes-id", "clientes-delete", "pedidos-get", "pedidos-itens"].includes(ep.id)) {
+        const key = Object.keys(st)[0];
+        const isInt = ["clientes-id", "clientes-delete", "pedidos-get", "pedidos-itens"].includes(ep.id);
+        html += `<div class="section-title">Path Params</div><div class="params-card">`;
+        html += fieldRow(key, isInt ? "integer" : "string", true, isInt ? "ID numérico enviado na URL." : "Valor enviado na URL (espaços são codificados como %20 nos exemplos).", `<input class="p-input" data-bind="${key}" value="${st[key]}">`);
+        html += `</div>`;
+      }
+
+      if (ep.id === "estoque-historico") {
+        html += `<div class="section-title">Query Params</div><div class="params-card">`;
+        html += fieldRow("sku_variacao", "string", false, "Filtrar movimentações por SKU de variação (ex: CAM-002-PM).", `<input class="p-input" data-bind="sku_variacao" placeholder="Opcional" value="${st.sku_variacao}">`);
+        html += fieldRow("tipo", "string", false, "Filtrar por tipo de movimentação.", `
+          <select class="p-select" data-bind="tipo">
+            <option value="" ${st.tipo === "" ? "selected" : ""}>Todos</option>
+            <option value="AJUSTE_MANUAL" ${st.tipo === "AJUSTE_MANUAL" ? "selected" : ""}>AJUSTE_MANUAL</option>
+            <option value="VENDA_PEDIDO" ${st.tipo === "VENDA_PEDIDO" ? "selected" : ""}>VENDA_PEDIDO</option>
+          </select>
+        `);
+        html += `</div>`;
+      }
+
+      if (ep.id === "produtos-create" || ep.id === "produtos-update") {
+        if (ep.id === "produtos-update") {
+          html += `<div class="section-title">Path Params</div><div class="params-card">`;
+          html += fieldRow("sku_atual", "string", true, "SKU atual do produto na URL (espaços são codificados como %20).", `<input class="p-input" data-bind="sku_atual" value="${st.sku_atual}">`);
+          html += `</div>`;
+        }
+        const hasVars = st.tem_variacoes.length > 0;
+        html += `<div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("nome_produto", "string", true, "Nome do produto (máx. 100 chars).", `<input class="p-input" data-bind="nome_produto" value="${st.nome_produto}">`);
+        html += fieldRow("sku", "string", true, "SKU único global do produto pai (case-insensitive, salvo em maiúsculas).", `<input class="p-input" data-bind="sku" value="${st.sku}">`);
+        html += fieldRow("preco", "number", true, "Preço unitário em reais (ex: 89.90). Use ponto (.) em vez de vírgula (,).", `<input class="p-input" type="number" step="0.01" data-bind="preco" value="${st.preco}">`);
+        html += fieldRow("tem_variacoes", "array", false, "Selecione os atributos se o produto tiver variações.", `
+          <div class="chk-group">
+            ${["cor", "tamanho"].map(a => `
+              <label class="chk-pill ${st.tem_variacoes.includes(a) ? "checked" : ""}">
+                <input type="checkbox" data-attr-toggle="${a}" ${st.tem_variacoes.includes(a) ? "checked" : ""}> ${a}
+              </label>
+            `).join("")}
+          </div>
+        `);
+
+        if (hasVars) {
+          html += `<div class="param-row">
+            <div class="param-head"><span class="param-name">variacoes</span><span class="param-type">array</span><span class="param-req">required</span></div>
+            <div class="param-desc">Preencha o SKU e todos os atributos selecionados para cada variação.</div>
+            <div class="nested-box">
+              ${st.variacoes.map((v, idx) => `
+                <div class="nested-item">
+                  <div class="nested-item-head">
+                    <span>Variação #${idx + 1}</span>
+                    ${st.variacoes.length > 1 ? `<button class="btn-remove" data-rem-var="${idx}">Remover</button>` : ""}
+                  </div>
+                  <label class="field-label">sku_variacao</label>
+                  <input class="p-input" data-var-sku="${idx}" value="${v.sku_variacao}">
+                  <div class="nested-attrs">
+                    <div class="field-label" style="margin-top:6px;">atributos</div>
+                    <div class="field-grid">
+                      ${st.tem_variacoes.map(a => `
+                        <div>
+                          <label class="field-label">${a}</label>
+                          <input class="p-input" data-var-attr="${idx}:${a}" value="${(v.atributos && v.atributos[a]) || ""}">
+                        </div>
+                      `).join("")}
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+              <button class="btn-small" id="addVarBtn">+ Adicionar variação</button>
+            </div>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+
+      if (ep.id === "estoque-update") {
+        html += `<div class="section-title">Body Params (Array)</div><div class="params-card"><div class="param-row">`;
+        html += `<div class="nested-box" style="margin-left:0;">
+          ${st.itens.map((it, idx) => `
+            <div class="nested-item">
+              <div class="nested-item-head">
+                <span>Item #${idx + 1}</span>
+                ${st.itens.length > 1 ? `<button class="btn-remove" data-rem-est="${idx}">Remover</button>` : ""}
+              </div>
+              <div class="field-grid">
+                <div><label class="field-label">sku_variacao</label><input class="p-input" data-est-sku="${idx}" value="${it.sku_variacao}"></div>
+                <div><label class="field-label">estoque</label><input class="p-input" type="number" min="0" data-est-val="${idx}" value="${it.estoque}"></div>
+              </div>
+              <div style="margin-top:6px;">
+                <label class="field-label">motivo (opcional)</label>
+                <input class="p-input" data-est-motivo="${idx}" placeholder="Ex: Ajuste de inventário" value="${it.motivo || ""}">
+              </div>
+            </div>
+          `).join("")}
+          <button class="btn-small" id="addEstBtn">+ Adicionar item</button>
+        </div></div></div>`;
+      }
+
+      if (ep.id === "clientes-create") {
+        html += `<div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("nome", "string", true, "Nome completo ou razão social.", `<input class="p-input" data-bind="nome" value="${st.nome}">`);
+        html += fieldRow("email", "string", true, "Ex: usuario@email.com", `<input class="p-input" data-bind="email" value="${st.email}">`);
+        html += fieldRow("cpf_cnpj", "string", true, "11 dígitos (CPF) ou 14 (CNPJ) válido.", `<input class="p-input" data-bind="cpf_cnpj" value="${st.cpf_cnpj}">`);
+        html += fieldRow("telefone", "string", true, "Padrão brasileiro com DDI 55 (ex: 5547999999999).", `<input class="p-input" data-bind="telefone" value="${st.telefone}">`);
+        html += `</div>`;
+      }
+
+      if (ep.id === "clientes-update") {
+        html += `<div class="section-title">Path Params</div><div class="params-card">`;
+        html += fieldRow("id_cliente", "integer", true, "ID do cliente na URL.", `<input class="p-input" data-bind="id_cliente" value="${st.id_cliente}">`);
+        html += `</div><div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("email", "string", false, "Novo e-mail do cliente.", `<input class="p-input" data-bind="email" value="${st.email}">`);
+        html += fieldRow("telefone", "string", false, "Novo telefone BR com DDI 55 (ex: 5547988887777).", `<input class="p-input" data-bind="telefone" value="${st.telefone}">`);
+        html += `</div>`;
+      }
+
+      if (ep.id === "pedidos-create") {
+        html += `<div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("Identificador do cliente", "select", true, "A API exige ao menos um identificador (id_cliente, cpf_cnpj ou email_cliente).", `
+          <div class="field-grid">
+            <select class="p-select" id="tipoClienteSel">
+              <option value="id_cliente" ${st.tipo_cliente === "id_cliente" ? "selected" : ""}>id_cliente</option>
+              <option value="cpf_cnpj" ${st.tipo_cliente === "cpf_cnpj" ? "selected" : ""}>cpf_cnpj</option>
+              <option value="email_cliente" ${st.tipo_cliente === "email_cliente" ? "selected" : ""}>email_cliente</option>
+            </select>
+            <input class="p-input" data-bind="valor_cliente" value="${st.valor_cliente}">
+          </div>
+        `);
+        html += `<div class="param-row">
+          <div class="param-head"><span class="param-name">itens</span><span class="param-type">array</span><span class="param-req">required</span></div>
+          <div class="nested-box" style="margin-left:0;">
+            ${st.itens.map((it, idx) => `
+              <div class="nested-item">
+                <div class="nested-item-head">
+                  <span>Item #${idx + 1}</span>
+                  ${st.itens.length > 1 ? `<button class="btn-remove" data-rem-ped="${idx}">Remover</button>` : ""}
+                </div>
+                <div class="field-grid">
+                  <div><label class="field-label">sku_variacao</label><input class="p-input" data-ped-sku="${idx}" value="${it.sku_variacao}"></div>
+                  <div><label class="field-label">quantidade</label><input class="p-input" type="number" min="1" data-ped-qtd="${idx}" value="${it.quantidade}"></div>
+                </div>
+              </div>
+            `).join("")}
+            <button class="btn-small" id="addPedBtn">+ Adicionar item</button>
+          </div>
+        </div></div>`;
+      }
+
+      if (ep.id === "pedidos-status") {
+        html += `<div class="section-title">Path Params</div><div class="params-card">`;
+        html += fieldRow("id_pedido", "integer", true, "ID do pedido na URL.", `<input class="p-input" data-bind="id_pedido" value="${st.id_pedido}">`);
+        html += `</div><div class="section-title">Body Params</div><div class="params-card">`;
+        html += fieldRow("status", "string", true, "Novo status do pedido.", `
+          <select class="p-select" data-bind="status">
+            ${["pendente", "pago", "faturado", "enviado", "entregue", "cancelado"].map(s => `<option value="${s}" ${st.status === s ? "selected" : ""}>${s}</option>`).join("")}
+          </select>
+        `);
+        html += fieldRow("comentario", "string", false, "Observação opcional para auditoria.", `<input class="p-input" data-bind="comentario" value="${st.comentario}">`);
+        html += `</div>`;
+      }
+
+      return html;
+    }
+
+    function bindFormEvents(ep) {
+      const st = state[ep.id];
+      if (!st) return;
+
+      document.querySelectorAll("[data-bind]").forEach(el => {
+        el.addEventListener("input", () => { st[el.dataset.bind] = el.value; updatePlayground(ep); });
+        el.addEventListener("change", () => { st[el.dataset.bind] = el.value; updatePlayground(ep); });
+      });
+
+      document.querySelectorAll("[data-attr-toggle]").forEach(el => {
+        el.addEventListener("change", () => {
+          const a = el.dataset.attrToggle;
+          if (el.checked && !st.tem_variacoes.includes(a)) st.tem_variacoes.push(a);
+          if (!el.checked) st.tem_variacoes = st.tem_variacoes.filter(x => x !== a);
+          renderDocs(ep); updatePlayground(ep);
+        });
+      });
+
+      document.querySelectorAll("[data-var-sku]").forEach(el => el.addEventListener("input", () => {
+        st.variacoes[el.dataset.varSku].sku_variacao = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-var-attr]").forEach(el => el.addEventListener("input", () => {
+        const [idx, attr] = el.dataset.varAttr.split(":");
+        st.variacoes[idx].atributos[attr] = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-rem-var]").forEach(el => el.addEventListener("click", () => {
+        st.variacoes.splice(Number(el.dataset.remVar), 1); renderDocs(ep); updatePlayground(ep);
+      }));
+      const addVarBtn = document.getElementById("addVarBtn");
+      if (addVarBtn) addVarBtn.addEventListener("click", () => {
+        st.variacoes.push({ sku_variacao: `${st.sku}-VAR${st.variacoes.length + 1}`, atributos: { cor: "", tamanho: "" } });
+        renderDocs(ep); updatePlayground(ep);
+      });
+
+      document.querySelectorAll("[data-est-sku]").forEach(el => el.addEventListener("input", () => {
+        st.itens[el.dataset.estSku].sku_variacao = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-est-val]").forEach(el => el.addEventListener("input", () => {
+        st.itens[el.dataset.estVal].estoque = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-est-motivo]").forEach(el => el.addEventListener("input", () => {
+        st.itens[el.dataset.estMotivo].motivo = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-rem-est]").forEach(el => el.addEventListener("click", () => {
+        st.itens.splice(Number(el.dataset.remEst), 1); renderDocs(ep); updatePlayground(ep);
+      }));
+      const addEstBtn = document.getElementById("addEstBtn");
+      if (addEstBtn) addEstBtn.addEventListener("click", () => {
+        st.itens.push({ sku_variacao: "SKU_VARIACAO", estoque: 0, motivo: "" });
+        renderDocs(ep); updatePlayground(ep);
+      });
+
+      const tipoSel = document.getElementById("tipoClienteSel");
+      if (tipoSel) tipoSel.addEventListener("change", () => { st.tipo_cliente = tipoSel.value; updatePlayground(ep); });
+
+      document.querySelectorAll("[data-ped-sku]").forEach(el => el.addEventListener("input", () => {
+        st.itens[el.dataset.pedSku].sku_variacao = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-ped-qtd]").forEach(el => el.addEventListener("input", () => {
+        st.itens[el.dataset.pedQtd].quantidade = el.value; updatePlayground(ep);
+      }));
+      document.querySelectorAll("[data-rem-ped]").forEach(el => el.addEventListener("click", () => {
+        st.itens.splice(Number(el.dataset.remPed), 1); renderDocs(ep); updatePlayground(ep);
+      }));
+      const addPedBtn = document.getElementById("addPedBtn");
+      if (addPedBtn) addPedBtn.addEventListener("click", () => {
+        st.itens.push({ sku_variacao: "SKU_VARIACAO", quantidade: 1 });
+        renderDocs(ep); updatePlayground(ep);
+      });
+    }
+
+    function renderSidebar(filterText = "") {
+      const container = document.getElementById("sidebarNav");
+      const q = filterText.trim().toLowerCase();
+      const groups = [...new Set(ENDPOINTS.map(e => e.group))];
+      container.innerHTML = "";
+      groups.forEach(group => {
+        const items = ENDPOINTS.filter(e => e.group === group && (!q || e.title.toLowerCase().includes(q) || (e.pathTemplate || "").toLowerCase().includes(q)));
+        if (!items.length) return;
+        const gEl = document.createElement("div");
+        gEl.className = "nav-group";
+        gEl.innerHTML = `<div class="nav-group-title">${group}</div>`;
+        items.forEach(ep => {
+          const btn = document.createElement("button");
+          btn.className = `nav-item${ep.id === activeId ? " active" : ""}`;
+          btn.innerHTML = `<span>${ep.title}</span>${ep.method ? `<span class="badge b-${ep.method.toLowerCase()}">${ep.method}</span>` : ""}`;
+          btn.onclick = () => {
+            activeId = ep.id;
+            activeRespIdx = 0;
+            document.getElementById("liveStatusBadge").innerHTML = "";
+            closeMobileMenu();
+            renderAll();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          };
+          gEl.appendChild(btn);
+        });
+        container.appendChild(gEl);
+      });
+    }
+
+    function renderDocs(ep) {
+      const el = document.getElementById("docContent");
+      const urlBar = ep.pathTemplate
+        ? `<div class="endpoint-url-bar"><span class="badge b-${ep.method.toLowerCase()}">${ep.method}</span><span class="full-url" id="liveUrl">${BASE_URL}${getResolvedPath(ep, true)}</span></div>`
+        : "";
+      el.innerHTML = `
+        <div class="crumb">${ep.group}</div>
+        <h1 class="doc-title">${ep.title}</h1>
+        ${urlBar}
+        <p class="doc-desc">${ep.desc}</p>
+        ${ep.info ? `<div class="info-box">${ep.info}</div>` : ""}
+        ${renderInteractiveForm(ep)}
+      `;
+      bindFormEvents(ep);
+    }
+
+    function renderAll() {
+      const ep = ENDPOINTS.find(e => e.id === activeId) || ENDPOINTS[0];
+      renderSidebar(document.getElementById("filterInput").value);
+      renderDocs(ep);
+      updatePlayground(ep);
+    }
+
+    document.getElementById("filterInput").addEventListener("input", e => renderSidebar(e.target.value));
+    document.getElementById("tokenInput").addEventListener("input", () => updatePlayground(ENDPOINTS.find(e => e.id === activeId)));
+    document.getElementById("runReqBtn").addEventListener("click", executarRequisicao);
+    document.querySelectorAll(".lang-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeLang = btn.dataset.lang;
+        updatePlayground(ENDPOINTS.find(e => e.id === activeId));
+      });
+    });
+
+    function bindCopy(btnId, codeId) {
+      document.getElementById(btnId).addEventListener("click", function () {
+        const text = document.getElementById(codeId).dataset.raw || document.getElementById(codeId).textContent;
+        navigator.clipboard.writeText(text).then(() => {
+          const orig = this.textContent;
+          this.textContent = "Copiado!";
+          setTimeout(() => this.textContent = orig, 1300);
+        });
+      });
+    }
+    bindCopy("copyReqBtn", "reqCode");
+    bindCopy("copyRespBtn", "respCode");
+
+    renderAll();
+  </script>
+</body>
+</html>
