@@ -214,6 +214,16 @@
       border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #ddd6fe; margin-bottom: 16px;
       line-height: 1.55;
     }
+    .warn-box {
+      background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.32);
+      border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #fde68a; margin-bottom: 16px;
+      line-height: 1.55;
+    }
+    .warn-box code {
+      background: var(--bg-panel); border: 1px solid rgba(245, 158, 11, 0.3); padding: 1px 5px;
+      border-radius: 4px; font-size: 12px; color: #fcd34d; font-family: "JetBrains Mono", Consolas, monospace;
+      word-break: break-word;
+    }
     .section-title { font-size: 13px; font-weight: 700; color: #fff; margin: 22px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; }
     .params-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .param-row { padding: 13px 16px; border-bottom: 1px solid var(--border); }
@@ -523,40 +533,49 @@
 
     const ENDPOINTS = [
       { id: "intro", group: "API Gateway", title: "Introdução", isIntro: true,
-        desc: "A API E-Commerce & ERP foi desenvolvida em Flask sobre Oracle Autonomous Database 26ai. Todas as requisições e respostas utilizam JSON (UTF-8), com autenticação JWT (Bearer), validação dupla (Backend + Oracle) e snapshots em pedidos para preservar o histórico mesmo após exclusão de clientes, produtos ou variações.",
+        desc: "A API E-Commerce & ERP foi desenvolvida em Flask sobre Oracle Autonomous Database 26ai. Todas as requisições e respostas utilizam JSON (UTF-8), com autenticação JWT (Bearer), validação dupla (Backend + Oracle), Stored Procedure centralizada para auditoria de estoque (<code>prc_ajustar_estoque</code> + trigger de fallback para SQL direto), menor privilégio de banco e snapshots em pedidos e movimentações para preservar o histórico mesmo após exclusão de clientes, produtos ou variações.",
         info: `
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
             <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
               <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Rate Limit (HTTP 429)</div>
-              <div style="font-size:12.5px;color:#e2e8f0;"><strong>60 req/min</strong> por IP<br><strong>300 req/min</strong> global (API inteira)</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><strong>60 req/min</strong> por IP<br><strong>300 req/min</strong> global (API inteira)<br><span style="color:#8b95a8;font-size:11.5px;">Headers: <code>Retry-After</code>, <code>X-RateLimit-Scope</code></span></div>
             </div>
             <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
-              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Autenticação</div>
-              <div style="font-size:12.5px;color:#e2e8f0;"><strong>Bearer JWT</strong> (HS256)<br>Expiração em <strong>2 horas</strong></div>
+              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Autenticação &amp; Brute-force</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><strong>Bearer JWT</strong> (HS256 · 2h)<br>Bloqueio de <strong>15 min</strong> após <strong>5 falhas</strong> no login</div>
             </div>
             <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
               <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">SKUs &amp; URL Encoding</div>
-              <div style="font-size:12.5px;color:#e2e8f0;"><em>Case-insensitive</em> (salvos em maiúsculas)<br>Use <code>%20</code> para espaços na URL</div>
+              <div style="font-size:12.5px;color:#e2e8f0;"><strong>Únicos globalmente</strong> (pai ↔ variação)<br><em>Case-insensitive</em> (salvos em maiúsculas)<br><strong>Proibido usar <code>/</code></strong> · Use <code>%20</code> para espaços</div>
+            </div>
+            <div style="background:rgba(10,13,20,0.55);border:1px solid #232838;border-radius:6px;padding:10px 12px;">
+              <div style="font-size:10.5px;text-transform:uppercase;color:#8b95a8;font-weight:700;margin-bottom:4px;">Auditoria &amp; Menor Privilégio</div>
+              <div style="font-size:12.5px;color:#e2e8f0;">Estoque via <code>prc_ajustar_estoque</code><br><code>UPDATE</code> direto no SQL → <code>AJUSTE_BANCO</code><br>Logs imutáveis para <code>ecommerce_app</code></div>
             </div>
           </div>
-          <strong>LGPD &amp; Dados Sensíveis (Conta Demo):</strong> com o token <code>role: "demo"</code> (usuário <code>user</code> / senha <code>user</code>), campos sensíveis como <code>email</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code> são omitidos das respostas. Requisições <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e <code>POST</code> é limitado a 10/hora por IP.<br><br>
+          <strong>LGPD &amp; Dados Sensíveis (Conta Demo):</strong> com o token <code>role: "demo"</code> (usuário <code>user</code> / senha <code>user</code>), campos sensíveis como <code>email</code>, <code>email_cliente</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code> são omitidos das respostas (incluindo <code>/api/pedidos/{id}/itens</code> e <code>/api/estoque/historico</code>). Requisições <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e <code>POST</code> (exceto login) é limitado a <strong>10/hora por IP</strong>.<br><br>
+          <strong>Tratamento de Erros (<code>404</code>, <code>405</code>, <code>500</code>):</strong> qualquer rota inexistente, método não permitido ou erro interno dentro de <code>/api/*</code> retorna JSON padronizado (<code>erro</code>, <code>status</code>, <code>rota</code>). Fora de <code>/api/*</code>, o servidor renderiza a página HTML <code>erro.html</code>.<br><br>
+          <strong>Menor Privilégio no Oracle:</strong> o usuário da API (<code>ecommerce_app</code>) só possui <code>SELECT</code> em <code>MOVIMENTACAO_ESTOQUE</code>, <code>ATRIBUTO</code> e <code>STATUS</code>; apenas <code>SELECT, INSERT</code> em <code>PEDIDO</code>, <code>ITEM_PEDIDO</code> e <code>HISTORICO</code> (sem <code>UPDATE</code>/<code>DELETE</code>); e <code>EXECUTE</code> na package <code>pkg_sku_ctx</code> e procedure <code>prc_ajustar_estoque</code>.<br><br>
           <strong>Painel interativo:</strong> altere os campos no centro ou cole seu <strong>Bearer Token</strong> no topo. No mobile, toque em <strong>☰</strong> para navegar entre os endpoints.
         `,
         responses: [
           { code: "200", label: "200 - Online", ok: true, body: { status: "online", base_url: BASE_URL, auth: "Bearer JWT (2h)", rate_limit_ip: "60 req/min", rate_limit_global: "300 req/min" } },
-          { code: "429", label: "429 - Rate Limit", ok: false, body: { erro: "Limite de requisições excedido (60/min por IP). Tente novamente em 42s." } }
+          { code: "404", label: "404 - Rota inexistente", ok: false, body: { erro: "A rota '/api/nao-existe' não existe. Confira os endpoints disponíveis na documentação.", status: 404, rota: "/api/nao-existe" } },
+          { code: "405", label: "405 - Método inválido", ok: false, body: { erro: "O método 'GET' não é permitido na rota '/api/login'.", status: 405, rota: "/api/login" } },
+          { code: "429", label: "429 - Rate Limit", ok: false, body: { erro: "Limite de requisições excedido (60/min por IP). Tente novamente em 42s." } },
+          { code: "500", label: "500 - Erro interno", ok: false, body: { erro: "Ocorreu um erro interno inesperado ao processar a requisição.", status: 500, rota: "/api/exemplo" } }
         ]
       },
       { id: "health", group: "API Gateway", title: "Health-check", method: "GET", pathTemplate: "/api/health", auth: false,
-        desc: "Endpoint público (sem rate limit) que valida se a API está online e se o Oracle está respondendo (<code>SELECT 1 FROM DUAL</code>).",
+        desc: "Endpoint público (<strong>sem autenticação e sem rate limit</strong>) que valida se a API está online e se o Oracle está respondendo (<code>SELECT 1 FROM DUAL</code>).",
         responses: [
           { code: "200", label: "200 - Online", ok: true, body: { status: "online", db: 1 } },
           { code: "500", label: "500 - Erro DB", ok: false, body: { status: "erro", detalhe: "Erro de conexão com o banco." } }
         ]
       },
       { id: "login", group: "API Gateway", title: "Autenticação (JWT)", method: "POST", pathTemplate: "/api/login", auth: false,
-        desc: "Gera um token Bearer válido por 2 horas para enviar no header <code>Authorization: Bearer &lt;token&gt;</code>. Possui proteção contra força bruta (bloqueia o IP por 15 min após <strong>5 tentativas falhas</strong>). Ao executar pelo botão <strong>▶ Fazer requisição</strong>, o token retornado é salvo automaticamente no topo.",
-        info: "<strong>Conta pública de teste (demo):</strong> usuário <code>user</code> e senha <code>user</code> — permite leitura (<code>GET</code>) e até <strong>10 requisições <code>POST</code>/hora por IP</strong>. Por segurança e conformidade com a <strong>LGPD</strong>, <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e dados pessoais/sensíveis (<code>email</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code>) não são expostos.",
+        desc: "Gera um token Bearer (HS256) válido por <strong>2 horas</strong> com claims <code>sub</code>, <code>role</code> (<code>admin</code> ou <code>demo</code>) e <code>exp</code> para enviar no header <code>Authorization: Bearer &lt;token&gt;</code>. Possui proteção contra força bruta (bloqueia o IP por 15 min após <strong>5 tentativas falhas</strong> — acertando o login, o histórico de falhas do IP é limpo). Ao executar pelo botão <strong>▶ Fazer requisição</strong>, o token retornado é salvo automaticamente no topo.",
+        info: "<strong>Conta pública de teste (demo):</strong> usuário <code>user</code> e senha <code>user</code> — permite leitura (<code>GET</code>) e até <strong>10 requisições <code>POST</code>/hora por IP</strong> (login não consome essa cota). Por segurança e conformidade com a <strong>LGPD</strong>, <code>PUT</code> e <code>DELETE</code> retornam <code>403 Forbidden</code>, e dados pessoais/sensíveis (<code>email</code>, <code>email_cliente</code>, <code>cpf_cnpj</code>, <code>telefone</code>, <code>usuario</code> e <code>ip_origem</code>) não são expostos.",
         responses: [
           { code: "200", label: "200 - Sucesso", ok: true, body: { token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", tipo: "Bearer", role: "demo", expira_em: "2h" } },
           { code: "401", label: "401 - Inválido", ok: false, body: { erro: "Credenciais inválidas. Tentativas restantes antes do bloqueio: 4." } },
@@ -564,72 +583,79 @@
         ]
       },
       { id: "catalogo-list", group: "Catalog Service", title: "Listar catálogo", method: "GET", pathTemplate: "/api/catalogo", auth: true,
-        desc: "Retorna todos os produtos agrupados com suas variações, atributos e saldo de estoque atual.",
+        desc: "Retorna todos os produtos agrupados com suas variações, atributos e saldo de estoque atual, ordenados por <code>p.id_produto</code>, <code>v.id_variacao</code> e <code>a.codigo</code>.",
         responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 1, nome_produto: "Camiseta Preta", preco: 89.9, sku: "CAM-002", tem_variacoes: ["cor", "tamanho"], variacoes: [{ id_variacao: 2, sku_variacao: "CAM-002-PM", atributos: { cor: "Preto", tamanho: "M" }, estoque: 10 }] }] }]
       },
       { id: "catalogo-sku", group: "Catalog Service", title: "Buscar produto por SKU", method: "GET", pathTemplate: "/api/catalogo/{sku}", auth: true,
         desc: "Busca um produto específico pelo SKU pai. A API e o banco funcionam em modo <em>case-insensitive</em> (salvos sempre em maiúsculas: <code>CAMISA-002</code> = <code>camisa-002</code>).",
-        info: "SKUs aceitam espaços. Em chamadas via URL fora do navegador (ex: cURL ou integrações), use <strong>Percent-encoding</strong> substituindo espaços por <code>%20</code> (ex: <code>CAMISA%20MARROM</code> = <code>CAMISA MARROM</code>). Pela interface desta doc, o navegador converte automaticamente.",
+        info: "SKUs aceitam espaços, mas <strong>não podem conter barra (<code>/</code>)</strong>. Em chamadas via URL fora do navegador (ex: cURL ou integrações), use <strong>Percent-encoding</strong> substituindo espaços por <code>%20</code> (ex: <code>CAMISA%20MARROM</code> = <code>CAMISA MARROM</code>). Pela interface desta doc, o navegador converte automaticamente.",
         responses: [
           { code: "200", label: "200 - Sucesso", ok: true, body: { id_produto: 1, nome_produto: "Camiseta Preta", preco: 89.9, sku: "CAM-002", tem_variacoes: ["cor", "tamanho"], variacoes: [] } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto com SKU 'CAM-999' não encontrado." } }
         ]
       },
       { id: "produtos-create", group: "Catalog Service", title: "Criar produto", method: "POST", pathTemplate: "/api/produtos", auth: true,
-        desc: "Cadastra um produto simples ou com variações. Sem variações no payload, o <strong>próprio backend</strong> cria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único) — e o Oracle mantém uma trigger equivalente como garantia caso alguém insira direto no banco.",
-        info: "Se o produto possuir variações, marque os atributos desejados em <strong>tem_variacoes</strong> (<code>cor</code> e/ou <code>tamanho</code>); ao selecionar ao menos um, <strong>variacoes</strong> se torna obrigatório. Para adicionar novos atributos (ex: estampa), é necessário cadastrá-los antes na tabela <code>ATRIBUTO</code>. Caso seja um produto simples, envie apenas <strong>nome_produto</strong>, <strong>sku</strong> e <strong>preco</strong>.",
+        desc: "Cadastra um produto simples ou com variações. Sem variações no payload, o <strong>próprio backend</strong> cria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único, <code>estoque = 0</code>) — e o Oracle mantém uma trigger equivalente (<code>trg_produto_variacao_unica</code>) como garantia caso alguém insira direto no banco.",
+        info: "Se o produto possuir variações, marque os atributos desejados em <strong>tem_variacoes</strong> (<code>cor</code> e/ou <code>tamanho</code>); ao selecionar ao menos um, <strong>variacoes</strong> se torna obrigatório — e cada variação precisa informar <strong>exatamente</strong> todos os atributos marcados, sem valores vazios. Para adicionar novos atributos (ex: estampa), cadastre-os antes na tabela <code>ATRIBUTO</code>. Para produto simples, envie apenas <strong>nome_produto</strong>, <strong>sku</strong> e <strong>preco</strong>.",
+        warn: "<strong>Regras obrigatórias de SKU e preço (API + Oracle):</strong><br>• <strong>Proibido usar barra (<code>/</code>)</strong> em <code>sku</code> e <code>sku_variacao</code> (bloqueado na API e via <code>CHECK (INSTR(..., '/') = 0)</code> no Oracle para não quebrar rotas de URL).<br>• <strong>SKUs não podem se repetir globalmente:</strong> não pode existir dois produtos com o mesmo SKU, duas variações com o mesmo SKU, uma variação com o SKU de qualquer produto pai (ou vice-versa), nem SKUs duplicados dentro do mesmo payload. Comparação sempre <em>case-insensitive</em> (salvo em maiúsculas).<br>• <strong>Preço (<code>preco</code>):</strong> deve ser um número finito <code>&gt;= 0</code> (rejeita negativos, booleanos, <code>NaN</code> e <code>Infinity</code>) tanto no backend quanto no Oracle (<code>chk_produto_preco</code>).",
         responses: [
-          { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Produto criado com variação padrão (Tamanho: Único).", id_produto: 2, sku: "CAM-002", qtd_variacoes: 1 } },
-          { code: "409", label: "409 - Conflito SKU", ok: false, body: { erro: "Conflito de SKU: já existe um produto ou variação com este SKU." } }
+          { code: "201", label: "201 - Simples", ok: true, body: { mensagem: "Produto criado com variação padrão (Tamanho: Único).", id_produto: 2, sku: "CAM-002", qtd_variacoes: 1 } },
+          { code: "201-var", label: "201 - Com variações", ok: true, body: { mensagem: "Produto e variações criados com sucesso!", id_produto: 3, sku: "CAM-003", qtd_variacoes: 2 } },
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "O campo 'sku' não pode conter o caractere '/'." } },
+          { code: "409", label: "409 - Conflito SKU", ok: false, body: { erro: "Conflito de SKU: já existe uma variação usando o SKU 'CAM-002'." } }
         ]
       },
       { id: "produtos-update", group: "Catalog Service", title: "Atualizar produto", method: "PUT", pathTemplate: "/api/produtos/{sku_atual}", auth: true,
-        desc: "Atualiza os dados base do produto e, se enviado <code>tem_variacoes</code> + <code>variacoes</code>, faz upsert preservando <code>id_variacao</code>. Não altera estoque.",
-        info: "No path <code>{sku_atual}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador. Ao enviar <strong>tem_variacoes</strong> + <strong>variacoes</strong>, reenvie todas as variações existentes junto com as novas — variações omitidas serão removidas, mas o histórico de pedidos permanece preservado via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
+        desc: "Atualiza os dados base do produto e, se enviado <code>tem_variacoes</code> + <code>variacoes</code>, faz sincronização inteligente preservando <code>id_variacao</code> e o <code>estoque</code> atual das variações mantidas. Nunca altera estoque.",
+        info: "<strong>Como funciona a troca de variações:</strong><br>• Enviando apenas <code>nome_produto</code>, <code>sku</code> e <code>preco</code>, as variações atuais ficam intactas.<br>• Enviando <code>tem_variacoes</code> + <code>variacoes</code>, <strong>reenvie todas as variações que deseja manter junto com as novas</strong> — variações omitidas são removidas (mantendo o histórico de pedidos e movimentações via snapshot <code>ON DELETE SET NULL</code>).<br>• Se precisar corrigir um atributo (ex: trocar tamanho <code>M</code> → <code>P</code> no mesmo <code>SKU-P</code>) ou capitalização (<code>p</code> → <code>P</code>), basta enviar o mesmo SKU com o novo valor: o <code>id_variacao</code> e o estoque são preservados.<br>• Durante a remoção das variações antigas, a API ativa <code>pkg_sku_ctx.g_excluindo_produto</code> para a Trigger 6 não criar uma <code>SKU-U</code> fantasma no meio do <code>PUT</code>, e ao final limpa valores/atributos órfãos.<br>• No path <code>{sku_atual}</code>, SKUs são <em>case-insensitive</em> e exigem <code>%20</code> para espaços fora do navegador.",
+        warn: "<strong>Mesmas travas do cadastro (API + Oracle):</strong> barra (<code>/</code>) proibida em <code>sku</code> e <code>sku_variacao</code>, unicidade global entre produtos e variações (<code>409</code> em conflito) e <code>preco</code> finito <code>&gt;= 0</code>.",
         responses: [
-          { code: "200", label: "200 - Atualizado", ok: true, body: { mensagem: "Produto atualizado com sucesso!", id_produto: 2, sku: "CAM-002" } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+          { code: "200", label: "200 - Atualizado", ok: true, body: { mensagem: "Produto e variações atualizados com sucesso!", id_produto: 2, sku: "CAM-002", qtd_variacoes: 2 } },
+          { code: "200-base", label: "200 - Só dados base", ok: true, body: { mensagem: "Dados base do produto atualizados com sucesso!", id_produto: 2, sku: "CAM-002" } },
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "Variação #1: 'sku_variacao' não pode conter o caractere '/'." } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto com SKU 'CAM-999' não encontrado." } },
+          { code: "409", label: "409 - Conflito SKU", ok: false, body: { erro: "Conflito de SKU: já existe um produto pai usando o SKU 'CAM-001'." } }
         ]
       },
       { id: "produtos-delete", group: "Catalog Service", title: "Excluir produto", method: "DELETE", pathTemplate: "/api/produtos/{sku}", auth: true,
-        desc: "Exclui o produto pai e todas as suas dependências (variações, atributos e vínculos) pelo backend. <strong>Validação dupla no banco:</strong> mesmo se um <code>DELETE FROM PRODUTO</code> for feito direto no SQL, as FKs com <code>ON DELETE CASCADE</code> e a trigger de contexto removem todas as variações e atributos sem recriar <code>SKU-U</code>. Pedidos antigos permanecem intactos via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
-        info: "No path <code>{sku}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        desc: "Exclui o produto pai e todas as suas dependências (variações, atributos e vínculos) pelo backend. <strong>Validação dupla no banco:</strong> mesmo se um <code>DELETE FROM PRODUTO</code> for feito direto no SQL, as FKs com <code>ON DELETE CASCADE</code> e a trigger de contexto (<code>trg_produto_delete_ctx</code>) removem todas as variações e atributos sem recriar <code>SKU-U</code>. Pedidos antigos e logs de auditoria permanecem intactos via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> e <code>MOVIMENTACAO_ESTOQUE</code> (<code>ON DELETE SET NULL</code>).",
+        info: "No path <code>{sku}</code>, SKUs são <em>case-insensitive</em>, não aceitam barra (<code>/</code>) e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
         responses: [
           { code: "200", label: "200 - Excluído", ok: true, body: { mensagem: "Produto excluído com sucesso! Histórico de pedidos preservado via snapshot.", sku: "CAM-002", nome_produto: "Camiseta Preta" } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto não encontrado." } }
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Produto com SKU 'CAM-999' não encontrado." } }
         ]
       },
       { id: "variacoes-delete", group: "Catalog Service", title: "Excluir variação", method: "DELETE", pathTemplate: "/api/variacoes/{sku_variacao}", auth: true,
-        desc: "Exclui uma variação específica pelo <code>sku_variacao</code>, limpa atributos órfãos e preserva o histórico de pedidos via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> (<code>ON DELETE SET NULL</code>). Caso seja a última variação do produto, o <strong>backend</strong> recria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único).",
-        info: "<strong>Validação dupla:</strong> a mesma regra existe no Oracle via Compound Trigger — mesmo se a última variação for apagada direto no SQL, o banco recria <code>SKU-U</code> automaticamente. No path <code>{sku_variacao}</code>, use <strong>Percent-encoding</strong> (<code>%20</code>) para espaços fora do navegador.",
+        desc: "Exclui uma variação específica pelo <code>sku_variacao</code>, limpa atributos órfãos e preserva o histórico de pedidos e movimentações via <strong>snapshot</strong> em <code>ITEM_PEDIDO</code> e <code>MOVIMENTACAO_ESTOQUE</code> (<code>ON DELETE SET NULL</code>). Caso seja a última variação do produto, o <strong>backend</strong> recria automaticamente a variação padrão <code>SKU-U</code> (Tamanho: Único, <code>estoque = 0</code>).",
+        info: "<strong>Validação dupla:</strong> a mesma regra existe no Oracle via Compound Trigger (<code>trg_variacao_garante_unica</code>) — mesmo se a última variação for apagada direto no SQL, o banco limpa os atributos/valores órfãos, mantém a checagem de conflito global de SKU (Trigger 3) ativa e recria <code>SKU-U</code> automaticamente. No path <code>{sku_variacao}</code>, use <strong>Percent-encoding</strong> (<code>%20</code>) para espaços fora do navegador.",
         responses: [
           { code: "200", label: "200 - Excluída", ok: true, body: { mensagem: "Variação excluída com sucesso! Histórico de pedidos preservado via snapshot.", sku_pai: "CAM-002", sku_variacao: "CAM-002-PM", variacao_padrao_criada: false } },
           { code: "404", label: "404 - Não encontrada", ok: false, body: { erro: "Variação 'CAM-002-PM' não encontrada." } }
         ]
       },
       { id: "estoque-all", group: "Stock Service", title: "Listar estoque", method: "GET", pathTemplate: "/api/estoque", auth: true,
-        desc: "Retorna o saldo de todas as variações isolado dos dados descritivos do catálogo.",
+        desc: "Retorna o saldo de todas as variações isolado dos dados descritivos do catálogo, ordenado por <code>p.id_produto</code> e <code>v.id_variacao</code>.",
         responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 1, sku_pai: "CAM-001", id_variacao: 1, sku_variacao: "CAM-001-U", estoque: 15 }] }]
       },
       { id: "estoque-pai", group: "Stock Service", title: "Estoque por SKU pai", method: "GET", pathTemplate: "/api/estoque/produto/{sku_pai}", auth: true,
-        desc: "Consulta o estoque de todas as variações vinculadas a um SKU pai.",
-        info: "No path <code>{sku_pai}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        desc: "Consulta o estoque de todas as variações vinculadas a um SKU pai (ordenado por <code>v.id_variacao</code>).",
+        info: "No path <code>{sku_pai}</code>, SKUs são <em>case-insensitive</em>, não aceitam barra (<code>/</code>) e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
         responses: [
           { code: "200", label: "200 - Sucesso", ok: true, body: [{ id_produto: 2, sku_pai: "CAM-002", id_variacao: 2, sku_variacao: "CAM-002-PM", estoque: 10 }] },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Nenhuma variação encontrada para o SKU pai." } }
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Nenhuma variação encontrada para o SKU pai 'CAM-999'." } }
         ]
       },
       { id: "estoque-var", group: "Stock Service", title: "Estoque por variação", method: "GET", pathTemplate: "/api/estoque/variacao/{sku_variacao}", auth: true,
         desc: "Consulta pontual do saldo de uma variação específica.",
-        info: "No path <code>{sku_variacao}</code>, SKUs são <em>case-insensitive</em> e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
+        info: "No path <code>{sku_variacao}</code>, SKUs são <em>case-insensitive</em>, não aceitam barra (<code>/</code>) e exigem <strong>Percent-encoding</strong> (<code>%20</code>) para espaços em chamadas fora do navegador.",
         responses: [
           { code: "200", label: "200 - Sucesso", ok: true, body: { id_produto: 2, sku_pai: "CAM-002", id_variacao: 2, sku_variacao: "CAM-002-PM", estoque: 10 } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Variação não encontrada." } }
+          { code: "404", label: "404 - Não encontrada", ok: false, body: { erro: "Variação 'CAM-999-X' não encontrada." } }
         ]
       },
       { id: "estoque-historico", group: "Stock Service", title: "Histórico de movimentações", method: "GET", pathTemplate: "/api/estoque/historico", auth: true,
-        desc: "Retorna até as <strong>200 movimentações mais recentes</strong> da tabela imutável <code>MOVIMENTACAO_ESTOQUE</code> (somente <code>SELECT</code> e <code>INSERT</code> para a aplicação). Toda alteração feita via <code>POST /api/estoque</code> ou baixa em <code>POST /api/pedidos</code> grava automaticamente pelo backend: <code>id_variacao</code>, <code>sku_variacao</code>, <code>estoque_anterior</code>, <code>estoque_novo</code>, <code>diferenca</code>, <code>tipo</code> (<code>AJUSTE_MANUAL</code> ou <code>VENDA_PEDIDO</code>), <code>usuario</code> (do JWT), <code>ip_origem</code>, <code>motivo</code> e <code>dt_movimentacao</code>.",
-        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>usuario</code> e <code>ip_origem</code> são omitidos da resposta.<br><strong>Filtros opcionais (Query Params):</strong> <code>sku_variacao</code> (use <code>%20</code> para espaços fora do navegador) e/ou <code>tipo</code>.",
+        desc: "Retorna até as <strong>200 movimentações mais recentes</strong> da tabela imutável <code>MOVIMENTACAO_ESTOQUE</code> (o usuário <code>ecommerce_app</code> possui <strong>apenas <code>SELECT</code></strong> — toda escrita acontece exclusivamente pela Stored Procedure <code>prc_ajustar_estoque</code> ou pela trigger de fallback <code>trg_variacao_audit_estoque</code>). Acelerado por índices em <code>UPPER(sku_variacao)</code> e <code>dt_movimentacao DESC</code>.",
+        info: "<strong>Tipos registrados automaticamente:</strong><br>• <code>AJUSTE_MANUAL</code> — via <code>POST /api/estoque</code> ou chamada manual à <code>prc_ajustar_estoque</code>.<br>• <code>VENDA_PEDIDO</code> — baixa automática ao criar pedido em <code>POST /api/pedidos</code>.<br>• <code>AJUSTE_BANCO</code> — alteração direta via SQL (<code>UPDATE VARIACAO SET estoque = ...</code>), capturada pela trigger <code>trg_variacao_audit_estoque</code> com <code>BANCO:&lt;SESSION_USER&gt;</code> e IP do banco (ou <code>BANCO_LOCAL</code>).<br><br><strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>usuario</code> e <code>ip_origem</code> são omitidos da resposta.<br><strong>Filtros opcionais (Query Params):</strong> <code>sku_variacao</code> (use <code>%20</code> para espaços fora do navegador) e/ou <code>tipo</code>.",
         responses: [
           {
             code: "200",
@@ -648,6 +674,26 @@
                 ip_origem: "127.0.0.1",
                 motivo: "Baixa automática pelo pedido #1",
                 dt_movimentacao: "Thu, 17 Dec 2026 23:40:12 GMT"
+              }
+            ]
+          },
+          {
+            code: "200-banco",
+            label: "200 - Ajuste SQL",
+            ok: true,
+            body: [
+              {
+                id_movimentacao: 13,
+                id_variacao: 2,
+                sku_variacao: "CAM-002-PM",
+                estoque_anterior: 8,
+                estoque_novo: 20,
+                diferenca: 12,
+                tipo: "AJUSTE_BANCO",
+                usuario: "BANCO:ECOMMERCE_OWNER",
+                ip_origem: "BANCO_LOCAL",
+                motivo: "Alteração direta via SQL (UPDATE na tabela VARIACAO)",
+                dt_movimentacao: "Thu, 17 Dec 2026 23:45:03 GMT"
               }
             ]
           },
@@ -672,10 +718,12 @@
         ]
       },
       { id: "estoque-update", group: "Stock Service", title: "Atualizar estoque em lote", method: "POST", pathTemplate: "/api/estoque", auth: true,
-        desc: "Atualiza múltiplas variações em transação atômica e grava log automático em <code>MOVIMENTACAO_ESTOQUE</code> (<code>AJUSTE_MANUAL</code> com <code>usuario</code> do JWT e <code>ip_origem</code>). <strong>Se algum SKU não existir, faz rollback completo</strong> e nenhum estoque do lote é alterado.",
+        desc: "Atualiza múltiplas variações em transação atômica acionando a Stored Procedure <strong><code>prc_ajustar_estoque</code></strong> no Oracle. A procedure trava a linha com <code>FOR UPDATE</code>, valida inteiro <code>&gt;= 0</code> (<code>-20020</code>) e tipo obrigatório (<code>-20022</code>), ativa <code>pkg_sku_ctx.g_ajustando_via_prc</code> para a Trigger 7 não duplicar o log, atualiza <code>VARIACAO</code> e grava o histórico <code>AJUSTE_MANUAL</code> com <code>usuario</code> (JWT) e <code>ip_origem</code> (HTTP, truncado em 45 chars). <strong>Se qualquer SKU não existir (<code>ORA-20021</code>), faz rollback completo</strong> e nenhum estoque do lote é alterado.",
+        info: "<strong>Regras do payload:</strong> envie um <strong>array JSON não vazio</strong>, sem <code>sku_variacao</code> duplicado no mesmo lote; <code>estoque</code> deve ser número <strong>inteiro &gt;= 0</strong> (rejeita <code>null</code>, decimais e booleanos). O campo <code>motivo</code> é opcional (padrão: <code>\"Atualização via API /api/estoque\"</code>). Alterações feitas direto via SQL sem passar pela API são auditadas automaticamente pela trigger <code>trg_variacao_audit_estoque</code> (<code>AJUSTE_BANCO</code>).",
         responses: [
           { code: "200", label: "200 - Sucesso", ok: true, body: { mensagem: "Estoque atualizado com sucesso!", qtd_atualizados: 2, itens: [{ sku_variacao: "CAM-001-U", estoque_anterior: 10, estoque: 15 }, { sku_variacao: "CAM-002-PM", estoque_anterior: 8, estoque: 10 }] } },
-          { code: "404", label: "404 - Rollback", ok: false, body: { erro: "Variação não encontrada. Nenhuma atualização foi aplicada." } }
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "Item 'CAM-001-U': 'estoque' deve ser um número inteiro maior ou igual a 0." } },
+          { code: "404", label: "404 - Rollback", ok: false, body: { erro: "Variação 'CAM-999-X' não encontrada. Nenhuma atualização foi aplicada." } }
         ]
       },
       { id: "clientes-list", group: "Customer Service", title: "Listar clientes", method: "GET", pathTemplate: "/api/clientes", auth: true,
@@ -691,63 +739,78 @@
         info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, apenas <code>id_cliente</code> e <code>nome</code> são retornados.",
         responses: [
           { code: "200", label: "200 - Admin", ok: true, body: { id_cliente: 1, nome: "Nome do Cliente", email: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999" } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente não encontrado." } }
+          { code: "200-demo", label: "200 - Demo (LGPD)", ok: true, body: { id_cliente: 1, nome: "Nome do Cliente" } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente #1 não encontrado." } }
         ]
       },
       { id: "clientes-create", group: "Customer Service", title: "Cadastrar cliente", method: "POST", pathTemplate: "/api/clientes", auth: true,
-        desc: "Validação dupla (API + Oracle) para e-mail (salvo em minúsculas), telefone BR (DDI <code>55</code> + DDD + número) e dígito verificador (Módulo 11) de CPF/CNPJ.",
+        desc: "Validação dupla (API + Oracle) para <code>email</code> (salvo em minúsculas), <code>telefone</code> brasileiro (DDI <code>55</code> + DDD + 9/10 dígitos) e dígito verificador (<strong>Módulo 11</strong>) de CPF/CNPJ.",
+        info: "<strong>Sanitização automática:</strong> caracteres não numéricos são removidos de <code>cpf_cnpj</code> e <code>telefone</code> antes da validação (ex: <code>+55 (47) 99999-9999</code> → <code>5547999999999</code>). No Oracle, as <code>CHECK</code> constraints e a Trigger 4 (<code>trg_cliente_valida_cpf_cnpj</code>, erros <code>-20010</code> a <code>-20013</code>) validam formato numérico, dígitos repetidos e Módulo 11 mesmo em inserts diretos via SQL.",
         responses: [
           { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Cliente criado com sucesso!", id_cliente: 1, nome: "Nome do Cliente", email: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999" } },
           { code: "400", label: "400 - Inválido", ok: false, body: { erro: "CPF inválido." } },
-          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe um cliente com este email, cpf_cnpj ou telefone." } }
+          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe um cliente cadastrado com este CPF/CNPJ." } }
         ]
       },
       { id: "clientes-update", group: "Customer Service", title: "Atualizar cliente", method: "PUT", pathTemplate: "/api/clientes/{id_cliente}", auth: true,
-        desc: "Atualiza o <code>email</code> e/ou <code>telefone</code> de um cliente pelo ID, mantendo as validações de formato e unicidade.",
+        desc: "Atualiza o <code>email</code> e/ou <code>telefone</code> de um cliente pelo ID (ao menos um dos dois campos é obrigatório), mantendo as validações de formato e unicidade. Os campos <code>nome</code> e <code>cpf_cnpj</code> não são alterados por esta rota, e pedidos já criados preservam o snapshot original.",
         responses: [
           { code: "200", label: "200 - Atualizado", ok: true, body: { mensagem: "Cliente atualizado com sucesso!", id_cliente: 1, nome: "Nome do Cliente", email: "novo@email.com", cpf_cnpj: "52998224725", telefone: "5547988887777" } },
           { code: "400", label: "400 - Inválido", ok: false, body: { erro: "Campo 'email' inválido. Ex: usuario@email.com" } },
           { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente #1 não encontrado." } },
-          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe outro cliente usando este email ou telefone." } }
+          { code: "409", label: "409 - Duplicado", ok: false, body: { erro: "Já existe um cliente cadastrado com o e-mail 'novo@email.com'." } }
         ]
       },
       { id: "clientes-delete", group: "Customer Service", title: "Excluir cliente", method: "DELETE", pathTemplate: "/api/clientes/{id_cliente}", auth: true,
-        desc: "Exclui o cliente pelo ID. <strong>Pedidos não são afetados nem excluídos:</strong> os dados do cliente ficam salvos como snapshot no próprio registro de <code>PEDIDO</code> (<code>ON DELETE SET NULL</code>).",
+        desc: "Exclui o cliente pelo ID. <strong>Pedidos não são afetados nem excluídos:</strong> os dados do cliente ficam salvos como snapshot no próprio registro de <code>PEDIDO</code> (<code>ON DELETE SET NULL</code> em <code>id_cliente</code>).",
         responses: [
           { code: "200", label: "200 - Excluído", ok: true, body: { mensagem: "Cliente excluído com sucesso! Histórico de pedidos preservado via snapshot.", id_cliente: 1, nome: "Nome do Cliente" } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente não encontrado." } }
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente #1 não encontrado." } }
         ]
       },
       { id: "pedidos-list", group: "Sales Service", title: "Listar pedidos", method: "GET", pathTemplate: "/api/pedidos", auth: true,
-        desc: "Consulta a view <code>VW_PEDIDOS_RESUMO</code> com dados do cliente (snapshot gravado no próprio pedido), total de itens, valor total e último status.",
+        desc: "Consulta a view <code>VW_PEDIDOS_RESUMO</code> com dados do cliente (snapshot gravado no próprio pedido), total de itens, valor total e último status registrado.",
         info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos da resposta.",
-        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", qtd_total_itens: 2, valor_total: 179.8, status_atual: "Pago" }] }]
+        responses: [
+          { code: "200", label: "200 - Admin", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", email_cliente: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999", qtd_total_itens: 2, valor_total: 179.8, status_atual: "Pago" }] },
+          { code: "200-demo", label: "200 - Demo (LGPD)", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", qtd_total_itens: 2, valor_total: 179.8, status_atual: "Pago" }] }
+        ]
       },
       { id: "pedidos-get", group: "Sales Service", title: "Buscar pedido completo", method: "GET", pathTemplate: "/api/pedidos/{id_pedido}", auth: true,
-        desc: "Retorna o pedido completo: dados do cliente (snapshot), valor total, status atual, lista de <code>itens</code> (snapshot) e todo o <code>historico</code> de status.",
-        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos.",
+        desc: "Retorna o pedido completo: dados do cliente (snapshot), valor total, status atual, lista de <code>itens</code> (snapshot) e todo o <code>historico</code> de status em ordem cronológica.",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos do cabeçalho do pedido.",
         responses: [
-          { code: "200", label: "200 - Sucesso", ok: true, body: { id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", valor_total: 179.8, status_atual: "Pago", itens: [{ sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }], historico: [{ status: "Pendente", comentario: "Pedido criado via API." }, { status: "Pago", comentario: "Pagamento aprovado via PIX" }] } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido não encontrado." } }
+          { code: "200", label: "200 - Admin", ok: true, body: { id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", email_cliente: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999", valor_total: 179.8, status_atual: "Pago", itens: [{ id_item_pedido: 1, id_variacao: 2, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }], historico: [{ id_status_historico: 1, codigo: "pendente", status: "Pendente", comentario: "Pedido criado via API." }, { id_status_historico: 2, codigo: "pago", status: "Pago", comentario: "Pagamento aprovado via PIX" }] } },
+          { code: "200-demo", label: "200 - Demo (LGPD)", ok: true, body: { id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", valor_total: 179.8, status_atual: "Pago", itens: [{ id_item_pedido: 1, id_variacao: 2, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }], historico: [{ id_status_historico: 1, codigo: "pendente", status: "Pendente", comentario: "Pedido criado via API." }, { id_status_historico: 2, codigo: "pago", status: "Pago", comentario: "Pagamento aprovado via PIX" }] } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido #1 não encontrado." } }
         ]
       },
       { id: "pedidos-itens", group: "Sales Service", title: "Itens do pedido", method: "GET", pathTemplate: "/api/pedidos/{id_pedido}/itens", auth: true,
-        desc: "Consulta a view <code>VW_PEDIDO_ITENS</code> com os itens e preços unitários congelados no momento da compra.",
-        responses: [{ code: "200", label: "200 - Sucesso", ok: true, body: [{ id_pedido: 1, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }] }]
+        desc: "Consulta a view <code>VW_PEDIDO_ITENS</code> com os itens, nomes e preços unitários congelados no momento da compra (ordenados por <code>id_item_pedido</code>).",
+        info: "<strong>LGPD (modo demo):</strong> com token <code>demo</code>, os campos <code>email_cliente</code>, <code>cpf_cnpj</code> e <code>telefone</code> são omitidos de cada linha retornada.",
+        responses: [
+          { code: "200", label: "200 - Admin", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", email_cliente: "usuario@email.com", cpf_cnpj: "52998224725", telefone: "5547999999999", id_item_pedido: 1, id_variacao: 2, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }] },
+          { code: "200-demo", label: "200 - Demo (LGPD)", ok: true, body: [{ id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", id_item_pedido: 1, id_variacao: 2, sku_variacao: "CAM-002-PM", nome_produto: "Camiseta Preta", quantidade: 2, preco_unitario: 89.9, subtotal: 179.8 }] }
+        ]
       },
       { id: "pedidos-create", group: "Sales Service", title: "Criar pedido", method: "POST", pathTemplate: "/api/pedidos", auth: true,
-        desc: "É obrigatório identificar o cliente (por <code>id_cliente</code>, <code>cpf_cnpj</code> ou <code>email_cliente</code>). Grava o <strong>snapshot de cliente e itens dentro do próprio pedido</strong> (impedindo perda ou exclusão do pedido se o cliente, produto ou variação for deletado posteriormente), trava saldo com <code>FOR UPDATE</code>, baixa estoque, registra a movimentação em <code>MOVIMENTACAO_ESTOQUE</code> (<code>VENDA_PEDIDO</code>) e grava o status inicial <code>pendente</code>.",
-        info: "<strong>LGPD (modo demo):</strong> no retorno de criação, <code>email_cliente</code> é omitido quando autenticado com token <code>demo</code>.",
+        desc: "É obrigatório identificar o cliente (prioridade se enviar mais de um: <code>id_cliente</code> &gt; <code>cpf_cnpj</code> &gt; <code>email_cliente</code>). Grava o <strong>snapshot de cliente e itens dentro do próprio pedido</strong> (preservando tudo mesmo se o cliente, produto ou variação for deletado depois), trava o saldo com <code>FOR UPDATE</code>, aciona a Stored Procedure <strong><code>prc_ajustar_estoque</code></strong> (<code>VENDA_PEDIDO</code>, sem log duplicado com a Trigger 7) e grava o status inicial <code>pendente</code>.",
+        info: "<strong>Regras do payload:</strong> envie um objeto JSON com <code>itens</code> (array não vazio), sem <code>sku_variacao</code> duplicado no mesmo pedido e com <code>quantidade</code> inteira <code>&gt; 0</code>. Se algum SKU não existir (<code>404</code>) ou não tiver saldo suficiente (<code>409</code>), é feito rollback completo da transação.<br><strong>LGPD (modo demo):</strong> no retorno de criação, <code>email_cliente</code> é omitido quando autenticado com token <code>demo</code>.",
         responses: [
-          { code: "201", label: "201 - Criado", ok: true, body: { mensagem: "Pedido criado com sucesso!", id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", status_atual: "Pendente", valor_total: 179.8 } },
-          { code: "409", label: "409 - Sem estoque", ok: false, body: { erro: "Estoque insuficiente." } }
+          { code: "201", label: "201 - Admin", ok: true, body: { mensagem: "Pedido criado com sucesso!", id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", email_cliente: "usuario@email.com", status_atual: "Pendente", valor_total: 179.8 } },
+          { code: "201-demo", label: "201 - Demo (LGPD)", ok: true, body: { mensagem: "Pedido criado com sucesso!", id_pedido: 1, id_cliente: 1, nome_cliente: "Nome do Cliente", status_atual: "Pendente", valor_total: 179.8 } },
+          { code: "400", label: "400 - Inválido", ok: false, body: { erro: "Item 'CAM-002-PM': 'quantidade' deve ser um inteiro maior que 0." } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Cliente não encontrado. Cadastre em POST /api/clientes antes de criar o pedido." } },
+          { code: "409", label: "409 - Sem estoque", ok: false, body: { erro: "Estoque insuficiente para 'CAM-002-PM'. Disponível: 1, solicitado: 2." } }
         ]
       },
       { id: "pedidos-status", group: "Sales Service", title: "Atualizar status", method: "POST", pathTemplate: "/api/pedidos/{id_pedido}/status", auth: true,
-        desc: "Insere uma nova linha no <code>HISTORICO</code> preservando toda a auditoria de status.",
+        desc: "Insere uma nova linha no <code>HISTORICO</code> preservando toda a auditoria de status. Como <code>HISTORICO</code> possui chave primária própria (<code>id_status_historico</code>), é possível repetir ou retornar a um status anterior sem perder o registro de transições anteriores.",
+        info: "<strong>Status válidos (tabela <code>STATUS</code>):</strong> <code>pendente</code>, <code>pago</code>, <code>faturado</code>, <code>enviado</code>, <code>entregue</code> e <code>cancelado</code>.",
         responses: [
           { code: "201", label: "201 - Atualizado", ok: true, body: { mensagem: "Status do pedido atualizado com sucesso!", id_pedido: 1, status_atual: "Pago", comentario: "Pagamento aprovado via PIX" } },
-          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido não encontrado." } }
+          { code: "400", label: "400 - Status inválido", ok: false, body: { erro: "Status 'invalido' inválido ou não cadastrado." } },
+          { code: "404", label: "404 - Não encontrado", ok: false, body: { erro: "Pedido #1 não encontrado." } }
         ]
       }
     ];
@@ -1052,18 +1115,19 @@
         const key = Object.keys(st)[0];
         const isInt = ["clientes-id", "clientes-delete", "pedidos-get", "pedidos-itens"].includes(ep.id);
         html += `<div class="section-title">Path Params</div><div class="params-card">`;
-        html += fieldRow(key, isInt ? "integer" : "string", true, isInt ? "ID numérico enviado na URL." : "Valor enviado na URL (espaços são codificados como %20 nos exemplos).", `<input class="p-input" data-bind="${key}" value="${st[key]}">`);
+        html += fieldRow(key, isInt ? "integer" : "string", true, isInt ? "ID numérico enviado na URL." : "Valor enviado na URL (não aceita '/'; espaços são codificados como %20 nos exemplos).", `<input class="p-input" data-bind="${key}" value="${st[key]}">`);
         html += `</div>`;
       }
 
       if (ep.id === "estoque-historico") {
         html += `<div class="section-title">Query Params</div><div class="params-card">`;
         html += fieldRow("sku_variacao", "string", false, "Filtrar movimentações por SKU de variação (ex: CAM-002-PM).", `<input class="p-input" data-bind="sku_variacao" placeholder="Opcional" value="${st.sku_variacao}">`);
-        html += fieldRow("tipo", "string", false, "Filtrar por tipo de movimentação.", `
+        html += fieldRow("tipo", "string", false, "Filtrar por tipo de movimentação (API ou SQL direto).", `
           <select class="p-select" data-bind="tipo">
             <option value="" ${st.tipo === "" ? "selected" : ""}>Todos</option>
             <option value="AJUSTE_MANUAL" ${st.tipo === "AJUSTE_MANUAL" ? "selected" : ""}>AJUSTE_MANUAL</option>
             <option value="VENDA_PEDIDO" ${st.tipo === "VENDA_PEDIDO" ? "selected" : ""}>VENDA_PEDIDO</option>
+            <option value="AJUSTE_BANCO" ${st.tipo === "AJUSTE_BANCO" ? "selected" : ""}>AJUSTE_BANCO</option>
           </select>
         `);
         html += `</div>`;
@@ -1072,14 +1136,14 @@
       if (ep.id === "produtos-create" || ep.id === "produtos-update") {
         if (ep.id === "produtos-update") {
           html += `<div class="section-title">Path Params</div><div class="params-card">`;
-          html += fieldRow("sku_atual", "string", true, "SKU atual do produto na URL (espaços são codificados como %20).", `<input class="p-input" data-bind="sku_atual" value="${st.sku_atual}">`);
+          html += fieldRow("sku_atual", "string", true, "SKU atual do produto na URL (não aceita '/'; espaços são codificados como %20).", `<input class="p-input" data-bind="sku_atual" value="${st.sku_atual}">`);
           html += `</div>`;
         }
         const hasVars = st.tem_variacoes.length > 0;
         html += `<div class="section-title">Body Params</div><div class="params-card">`;
         html += fieldRow("nome_produto", "string", true, "Nome do produto (máx. 100 chars).", `<input class="p-input" data-bind="nome_produto" value="${st.nome_produto}">`);
-        html += fieldRow("sku", "string", true, "SKU único global do produto pai (case-insensitive, salvo em maiúsculas).", `<input class="p-input" data-bind="sku" value="${st.sku}">`);
-        html += fieldRow("preco", "number", true, "Preço unitário em reais (ex: 89.90). Use ponto (.) em vez de vírgula (,).", `<input class="p-input" type="number" step="0.01" data-bind="preco" value="${st.preco}">`);
+        html += fieldRow("sku", "string", true, "SKU único global (case-insensitive, salvo em maiúsculas). Não aceita '/' e não pode repetir em nenhum produto ou variação.", `<input class="p-input" data-bind="sku" value="${st.sku}">`);
+        html += fieldRow("preco", "number", true, "Preço unitário em reais >= 0 (ex: 89.90). Use ponto (.) em vez de vírgula (,).", `<input class="p-input" type="number" min="0" step="0.01" data-bind="preco" value="${st.preco}">`);
         html += fieldRow("tem_variacoes", "array", false, "Selecione os atributos se o produto tiver variações.", `
           <div class="chk-group">
             ${["cor", "tamanho"].map(a => `
@@ -1093,7 +1157,7 @@
         if (hasVars) {
           html += `<div class="param-row">
             <div class="param-head"><span class="param-name">variacoes</span><span class="param-type">array</span><span class="param-req">required</span></div>
-            <div class="param-desc">Preencha o SKU e todos os atributos selecionados para cada variação.</div>
+            <div class="param-desc">Preencha um SKU único global (sem '/') e todos os atributos selecionados para cada variação.</div>
             <div class="nested-box">
               ${st.variacoes.map((v, idx) => `
                 <div class="nested-item">
@@ -1101,7 +1165,7 @@
                     <span>Variação #${idx + 1}</span>
                     ${st.variacoes.length > 1 ? `<button class="btn-remove" data-rem-var="${idx}">Remover</button>` : ""}
                   </div>
-                  <label class="field-label">sku_variacao</label>
+                  <label class="field-label">sku_variacao (único global, sem '/')</label>
                   <input class="p-input" data-var-sku="${idx}" value="${v.sku_variacao}">
                   <div class="nested-attrs">
                     <div class="field-label" style="margin-top:6px;">atributos</div>
@@ -1134,7 +1198,7 @@
               </div>
               <div class="field-grid">
                 <div><label class="field-label">sku_variacao</label><input class="p-input" data-est-sku="${idx}" value="${it.sku_variacao}"></div>
-                <div><label class="field-label">estoque</label><input class="p-input" type="number" min="0" data-est-val="${idx}" value="${it.estoque}"></div>
+                <div><label class="field-label">estoque (inteiro &gt;= 0)</label><input class="p-input" type="number" min="0" step="1" data-est-val="${idx}" value="${it.estoque}"></div>
               </div>
               <div style="margin-top:6px;">
                 <label class="field-label">motivo (opcional)</label>
@@ -1149,8 +1213,8 @@
       if (ep.id === "clientes-create") {
         html += `<div class="section-title">Body Params</div><div class="params-card">`;
         html += fieldRow("nome", "string", true, "Nome completo ou razão social.", `<input class="p-input" data-bind="nome" value="${st.nome}">`);
-        html += fieldRow("email", "string", true, "Ex: usuario@email.com", `<input class="p-input" data-bind="email" value="${st.email}">`);
-        html += fieldRow("cpf_cnpj", "string", true, "11 dígitos (CPF) ou 14 (CNPJ) válido.", `<input class="p-input" data-bind="cpf_cnpj" value="${st.cpf_cnpj}">`);
+        html += fieldRow("email", "string", true, "Ex: usuario@email.com (salvo em minúsculas).", `<input class="p-input" data-bind="email" value="${st.email}">`);
+        html += fieldRow("cpf_cnpj", "string", true, "11 dígitos (CPF) ou 14 (CNPJ) válido (Módulo 11).", `<input class="p-input" data-bind="cpf_cnpj" value="${st.cpf_cnpj}">`);
         html += fieldRow("telefone", "string", true, "Padrão brasileiro com DDI 55 (ex: 5547999999999).", `<input class="p-input" data-bind="telefone" value="${st.telefone}">`);
         html += `</div>`;
       }
@@ -1166,7 +1230,7 @@
 
       if (ep.id === "pedidos-create") {
         html += `<div class="section-title">Body Params</div><div class="params-card">`;
-        html += fieldRow("Identificador do cliente", "select", true, "A API exige ao menos um identificador (id_cliente, cpf_cnpj ou email_cliente).", `
+        html += fieldRow("Identificador do cliente", "select", true, "A API exige ao menos um identificador (prioridade: id_cliente > cpf_cnpj > email_cliente).", `
           <div class="field-grid">
             <select class="p-select" id="tipoClienteSel">
               <option value="id_cliente" ${st.tipo_cliente === "id_cliente" ? "selected" : ""}>id_cliente</option>
@@ -1187,7 +1251,7 @@
                 </div>
                 <div class="field-grid">
                   <div><label class="field-label">sku_variacao</label><input class="p-input" data-ped-sku="${idx}" value="${it.sku_variacao}"></div>
-                  <div><label class="field-label">quantidade</label><input class="p-input" type="number" min="1" data-ped-qtd="${idx}" value="${it.quantidade}"></div>
+                  <div><label class="field-label">quantidade (inteiro &gt; 0)</label><input class="p-input" type="number" min="1" step="1" data-ped-qtd="${idx}" value="${it.quantidade}"></div>
                 </div>
               </div>
             `).join("")}
@@ -1323,6 +1387,7 @@
         ${urlBar}
         <p class="doc-desc">${ep.desc}</p>
         ${ep.info ? `<div class="info-box">${ep.info}</div>` : ""}
+        ${ep.warn ? `<div class="warn-box">${ep.warn}</div>` : ""}
         ${renderInteractiveForm(ep)}
       `;
       bindFormEvents(ep);
