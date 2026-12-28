@@ -9,6 +9,8 @@
 
 Plataforma de integração **E-Commerce & ERP** com API RESTful completa, painel de gerenciamento (Dashboard), documentação interativa estilo Swagger/ReadMe e camada de persistência blindada em **Oracle Autonomous Database 26ai**.
 
+Live: https://api-erp.zobolidiogo.com/
+
 ---
 
 ## O Desafio
